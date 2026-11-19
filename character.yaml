@@ -1,0 +1,17 @@
+# Example: point at a character folder. Paths are relative to this file.
+name: ミオ
+call_names: ["ミオ", "みお", "ミオちゃん"]
+reading: みお
+first_person: わたし
+image: characters/sample/face.png
+persona: characters/sample/persona.md
+voice:
+  model: jvnv-F1-jp
+  speaker_id: 0
+  style_map:
+    joy: Happy
+    sadness: Sad
+    anger: Angry
+    fear: Fear
+    surprise: Surprise
+    disgust: Disgust

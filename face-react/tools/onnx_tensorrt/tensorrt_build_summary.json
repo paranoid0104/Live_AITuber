@@ -1,0 +1,34 @@
+[
+  {
+    "onnx": "tools\\onnx_tensorrt\\onnx\\appearance_feature_extractor.onnx",
+    "engine": "tools\\onnx_tensorrt\\engine\\appearance_feature_extractor.engine",
+    "ok": true,
+    "errors": []
+  },
+  {
+    "onnx": "tools\\onnx_tensorrt\\onnx\\motion_extractor.onnx",
+    "engine": "tools\\onnx_tensorrt\\engine\\motion_extractor.engine",
+    "ok": true,
+    "errors": []
+  },
+  {
+    "onnx": "tools\\onnx_tensorrt\\onnx\\spade_generator.onnx",
+    "engine": "tools\\onnx_tensorrt\\engine\\spade_generator.engine",
+    "ok": true,
+    "errors": []
+  },
+  {
+    "onnx": "tools\\onnx_tensorrt\\onnx\\stitching_retargeting_module.onnx",
+    "engine": "tools\\onnx_tensorrt\\engine\\stitching_retargeting_module.engine",
+    "ok": true,
+    "errors": []
+  },
+  {
+    "onnx": "tools\\onnx_tensorrt\\onnx\\warping_module.onnx",
+    "engine": "tools\\onnx_tensorrt\\engine\\warping_module.engine",
+    "ok": false,
+    "errors": [
+      "In node 54 with name: /model/dense_motion_network/GridSample and operator: GridSample (parseNode): INVALID_NODE: Invalid Node - /model/dense_motion_network/GridSample\nINetworkDefinition::addGridSample: Error Code 3: API Usage Error (Parameter check failed, condition: input.getDimensions().nbDims == 4.  In nvinfer1::Network::addGridSample at C:\\_src\\optimizer\\api\\network.cpp:1803)"
+    ]
+  }
+]

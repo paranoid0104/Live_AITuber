@@ -1,0 +1,67 @@
+face-react
+==========
+
+This directory is derived from AdvancedLivePortrait-WebUI and contains
+modifications by the open-aituber contributors (a chatbot API, lip sync,
+idle motion, background matting, text-to-speech glue, and the reading of
+character.yaml). The modified files are licensed under the Apache License,
+Version 2.0 (see LICENSE in this directory).
+
+Third-party software
+--------------------
+
+AdvancedLivePortrait-WebUI
+  Author:  jhj0517
+  License: Apache License 2.0
+  Source:  https://github.com/jhj0517/AdvancedLivePortrait-WebUI
+
+LivePortrait
+  Author:  KwaiVGI
+  License: MIT License
+  Source:  https://github.com/KwaiVGI/LivePortrait
+  The code under modules/live_portrait/ follows LivePortrait.
+
+ComfyUI-AdvancedLivePortrait
+  Author:  PowerHouseMan
+  Source:  https://github.com/PowerHouseMan/ComfyUI-AdvancedLivePortrait
+  The expression-editing approach used here comes from this project.
+
+BasicSR
+  License: Apache License 2.0
+  Source:  https://github.com/XPixelGroup/BasicSR
+  The network definitions in modules/image_restoration/real_esrgan/wrapper/
+  (rrdb_net.py, srvgg_net_compact.py) follow BasicSR / Real-ESRGAN.
+
+Real-ESRGAN
+  Author:  Xintao Wang et al.
+  License: BSD 3-Clause License
+  Source:  https://github.com/xinntao/Real-ESRGAN
+  modules/image_restoration/real_esrgan/wrapper/real_esrganer.py is adapted
+  from it (it also cites https://github.com/ata4/esrgan-launcher).
+  Copyright (c) 2021, Xintao Wang. All rights reserved.
+
+ConvNeXt V2
+  License: MIT License (see the upstream repository)
+  Source:  https://github.com/facebookresearch/ConvNeXt-V2
+  modules/live_portrait/convnextv2.py is adapted from it through LivePortrait.
+
+BiRefNet
+  Source:  https://github.com/ZhengPeng7/BiRefNet
+  birefnet_matting.py only loads the published model; no BiRefNet source code
+  is included. See the upstream repository for the license of the code and weights.
+
+U2-Net (u2netp)
+  Source:  https://github.com/xuebinqin/U-2-Net
+  u2netp_matting.py only runs a user-built engine; no U2-Net source code is
+  included. See the upstream repository for the license of the code and weights.
+
+Model weights (not included)
+----------------------------
+
+No model weights are distributed with this repository. The face detector
+and landmark models used by LivePortrait are based on InsightFace, and
+InsightFace's pretrained weights are for non-commercial research use only.
+If you plan to use this software commercially, check the license of every
+weight file you download, and replace the InsightFace-based ones if needed.
+Weights for background matting (BiRefNet), image restoration (RealESRGAN),
+and the other models you download are covered by their own licenses.

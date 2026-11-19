@@ -1,0 +1,227 @@
+import { defineConfig, type Plugin, type PreviewServer, type ProxyOptions, type ViteDevServer } from 'vite'
+import react from '@vitejs/plugin-react'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import http from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import path from 'node:path'
+
+// chat-reader writes the newest viewer comment here (relative to this directory).
+const broadcastOutputDir = path.resolve(__dirname, '..', 'chat-reader', 'output')
+const broadcastLatestCommentPath = path.join(broadcastOutputDir, 'latest_comment.json')
+
+// Settings written by the dev middleware live inside this directory (git-ignored).
+const runtimeStateDir = path.resolve(__dirname, 'tmp')
+const currentSessionPath = path.join(runtimeStateDir, 'current-session.json')
+
+type StateProfile = 'landscape' | 'portrait'
+const profileFromUrl = (url: string | undefined): StateProfile =>
+  new URL(url ?? '/', 'http://127.0.0.1').searchParams.get('profile') === 'portrait' ? 'portrait' : 'landscape'
+const stateFilePath = (name: 'frontend-settings' | 'portrait-transform', profile: StateProfile) =>
+  path.join(runtimeStateDir, profile === 'portrait' ? `${name}.portrait.json` : `${name}.json`)
+
+type JsonObject = Record<string, unknown>
+const isPlainObject = (value: unknown): value is JsonObject =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+// JSON Merge Patch (RFC 7396): null removes a key, objects merge recursively.
+const mergePatch = (current: JsonObject, patch: JsonObject): JsonObject => {
+  const merged: JsonObject = { ...current }
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) {
+      delete merged[key]
+    } else if (isPlainObject(value) && isPlainObject(merged[key])) {
+      merged[key] = mergePatch(merged[key] as JsonObject, value)
+    } else {
+      merged[key] = value
+    }
+  }
+  return merged
+}
+
+const readRequestBody = (req: IncomingMessage) => new Promise<string>((resolve, reject) => {
+  let body = ''
+  req.on('data', (chunk) => {
+    body += chunk.toString()
+    if (body.length > 10 * 1024 * 1024) reject(new Error('Request body too large'))
+  })
+  req.on('end', () => resolve(body))
+  req.on('error', reject)
+})
+
+const sendJson = (res: ServerResponse, status: number, body: unknown) => {
+  res.statusCode = status
+  res.setHeader('Content-Type', 'application/json; charset=utf-8')
+  res.setHeader('Cache-Control', 'no-cache')
+  res.end(JSON.stringify(body))
+}
+
+const readJsonFile = <T>(filePath: string, fallback: T): T => {
+  try {
+    return existsSync(filePath) ? (JSON.parse(readFileSync(filePath, 'utf8')) as T) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+const writeJsonFile = (filePath: string, value: unknown) => {
+  mkdirSync(runtimeStateDir, { recursive: true })
+  writeFileSync(filePath, JSON.stringify(value, null, 2), 'utf8')
+}
+
+const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+// The server only persists what the client sends. Defaults and clamping live in
+// src/lib/normalize.ts, which runs on every read, so there is a single source of truth.
+function frontendStatePlugin(): Plugin {
+  const emptySession = () => ({ version: 0, session: null, messages: [], updatedAt: 0 })
+
+  const handleSettings = async (req: IncomingMessage, res: ServerResponse) => {
+    const filePath = stateFilePath('frontend-settings', profileFromUrl(req.url))
+    if (req.method === 'GET') return sendJson(res, 200, readJsonFile<JsonObject>(filePath, {}))
+    if (req.method !== 'PUT' && req.method !== 'PATCH') return sendJson(res, 405, { ok: false, error: 'Method not allowed' })
+    try {
+      const parsed = JSON.parse(await readRequestBody(req)) as unknown
+      if (!isPlainObject(parsed)) return sendJson(res, 400, { ok: false, error: 'JSON object required' })
+      const next = req.method === 'PUT' ? parsed : mergePatch(readJsonFile<JsonObject>(filePath, {}), parsed)
+      writeJsonFile(filePath, next)
+      sendJson(res, 200, next)
+    } catch (error) {
+      sendJson(res, 400, { ok: false, error: errorMessage(error) })
+    }
+  }
+
+  const handlePortraitTransform = async (req: IncomingMessage, res: ServerResponse) => {
+    const filePath = stateFilePath('portrait-transform', profileFromUrl(req.url))
+    if (req.method === 'GET') return sendJson(res, 200, readJsonFile<JsonObject>(filePath, { offset: { x: 0, y: 0 }, scale: 1 }))
+    if (req.method !== 'PUT') return sendJson(res, 405, { ok: false, error: 'Method not allowed' })
+    try {
+      const parsed = JSON.parse(await readRequestBody(req)) as unknown
+      if (!isPlainObject(parsed)) return sendJson(res, 400, { ok: false, error: 'JSON object required' })
+      writeJsonFile(filePath, parsed)
+      sendJson(res, 200, parsed)
+    } catch (error) {
+      sendJson(res, 400, { ok: false, error: errorMessage(error) })
+    }
+  }
+
+  const handleCurrentSession = async (req: IncomingMessage, res: ServerResponse) => {
+    if (req.method === 'GET') return sendJson(res, 200, readJsonFile(currentSessionPath, emptySession()))
+    if (req.method === 'DELETE') {
+      const payload = { version: Date.now(), session: null, messages: [], updatedAt: Date.now() }
+      writeJsonFile(currentSessionPath, payload)
+      return sendJson(res, 200, payload)
+    }
+    if (req.method !== 'PUT') return sendJson(res, 405, { ok: false, error: 'Method not allowed' })
+    try {
+      const parsed = JSON.parse(await readRequestBody(req)) as { session?: { session_id?: unknown } | null; messages?: unknown }
+      // session === null is the "comment sent, reply pending" state; otherwise a session id is required.
+      if (parsed.session !== null && typeof parsed.session?.session_id !== 'string') {
+        return sendJson(res, 400, { ok: false, error: 'session.session_id is required (or pass null for pending state)' })
+      }
+      const payload = {
+        version: Date.now(),
+        session: parsed.session ?? null,
+        messages: Array.isArray(parsed.messages) ? parsed.messages : [],
+        updatedAt: Date.now(),
+      }
+      writeJsonFile(currentSessionPath, payload)
+      sendJson(res, 200, payload)
+    } catch (error) {
+      sendJson(res, 400, { ok: false, error: errorMessage(error) })
+    }
+  }
+
+  const handleLatestComment = (req: IncomingMessage, res: ServerResponse) => {
+    if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'Method not allowed' })
+    try {
+      const comment = existsSync(broadcastLatestCommentPath)
+        ? JSON.parse(readFileSync(broadcastLatestCommentPath, 'utf8'))
+        : null
+      sendJson(res, 200, { ok: true, comment })
+    } catch (error) {
+      sendJson(res, 500, { ok: false, error: errorMessage(error) })
+    }
+  }
+
+  const routes: Record<string, (req: IncomingMessage, res: ServerResponse) => unknown> = {
+    '/frontend/settings': handleSettings,
+    '/frontend/portrait-transform': handlePortraitTransform,
+    '/frontend/current-session': handleCurrentSession,
+    '/broadcast/latest-comment': handleLatestComment,
+  }
+
+  const serve = (req: IncomingMessage, res: ServerResponse) => {
+    const handler = routes[req.url?.split('?')[0] ?? '']
+    if (!handler) return false
+    void handler(req, res)
+    return true
+  }
+
+  return {
+    name: 'frontend-state',
+    configureServer(server: ViteDevServer) {
+      server.middlewares.use((req, res, next) => {
+        if (!serve(req, res)) next()
+      })
+    },
+    configurePreviewServer(server: PreviewServer) {
+      server.middlewares.use((req, res, next) => {
+        if (!serve(req, res)) next()
+      })
+    },
+  }
+}
+
+// Backend origins; override with FACE_REACT_URL / BRAIN_URL to point at another host.
+const faceReactUrl = process.env.FACE_REACT_URL ?? 'http://127.0.0.1:7861'
+const brainUrl = process.env.BRAIN_URL ?? 'http://127.0.0.1:8765'
+
+// Face frames are proxied 30-40 times per second. Without a keep-alive agent every request
+// opens and closes a TCP connection and the closed side keeps a TIME_WAIT entry for 2 minutes,
+// which exhausts Windows' dynamic ports (net::ERR_NO_BUFFER_SPACE, 502s).
+const upstreamAgent = new http.Agent({
+  keepAlive: true,
+  keepAliveMsecs: 30_000,
+  maxSockets: 64,
+  maxFreeSockets: 16,
+})
+
+// If the upstream dies mid-response, http-proxy leaves the browser side open; close it so
+// the caller sees the failure and can retry.
+const closeOnUpstreamAbort: ProxyOptions['configure'] = (proxy) => {
+  proxy.on('proxyRes', (proxyRes, _req, res) => {
+    proxyRes.on('close', () => {
+      if (!proxyRes.complete) res.destroy()
+    })
+  })
+}
+
+// proxyTimeout: a backend restart must not leave browser fetches hanging forever.
+const viaKeepAlive = (target: string) => ({
+  target, agent: upstreamAgent, proxyTimeout: 120_000, configure: closeOnUpstreamAbort,
+})
+
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [react(), frontendStatePlugin()],
+  cacheDir: process.env.VITE_CACHE_DIR || 'node_modules/.vite',
+  server: {
+    port: 5173,
+    strictPort: true,
+    proxy: {
+      '/chat': viaKeepAlive(faceReactUrl),
+      '/speech': viaKeepAlive(faceReactUrl),
+      '/idle': viaKeepAlive(faceReactUrl),
+      '/expression': viaKeepAlive(faceReactUrl),
+      '/health': viaKeepAlive(faceReactUrl),
+      '/tts': viaKeepAlive(faceReactUrl),
+      '/prohibited_terms': viaKeepAlive(faceReactUrl),
+      '/viewers': viaKeepAlive(faceReactUrl),
+      '/debug': viaKeepAlive(faceReactUrl),
+      '/face': viaKeepAlive(faceReactUrl),
+      '/api': viaKeepAlive(brainUrl),
+    },
+    // tmp/ holds runtime state written by the middleware above; watching it would restart vite.
+    watch: { ignored: ['**/tmp/**'] },
+  },
+})

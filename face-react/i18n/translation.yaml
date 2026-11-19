@@ -1,0 +1,380 @@
+en:
+  Reference Image: Reference Image
+  Output Image: Output Image
+  Human: Human
+  Animal: Animal
+  Model Type: Model Type
+  Rotate Pitch: Rotate Pitch
+  Rotate Yaw: Rotate Yaw
+  Rotate Roll: Rotate Roll
+  Value above 5 may appear distorted: Value above 5 may appear distorted
+  Blink: Blink
+  Eyebrow: Eyebrow
+  Wink: Wink
+  Pupil X: Pupil X
+  Pupil Y: Pupil Y
+  AAA: AAA
+  EEE: EEE
+  WOO: WOO
+  Smile: Smile
+  Source Ratio: Source Ratio
+  Sample Ratio: Sample Ratio
+  OnlyExpression: OnlyExpression
+  OnlyRotation: OnlyRotation
+  OnlyMouth: OnlyMouth
+  OnlyEyes: OnlyEyes
+  All: All
+  Sample Parts: Sample Parts
+  Face Crop Factor: Face Crop Factor
+  This enables image restoration with RealESRGAN but slows down the speed: This enables
+    image restoration with RealESRGAN but slows down the speed
+  Enable Image Restoration: Enable Image Restoration
+  Expression Editor: Expression Editor
+  Expression Video: Expression Video
+  First frame eyes alignment factor: First frame eyes alignment factor
+  First frame mouth alignment factor: First frame mouth alignment factor
+  GENERATE: GENERATE
+  Output Video: Output Video
+  Video Driven: Video Driven
+ko:
+  Reference Image: 참조 이미지
+  Output Image: 결과 이미지
+  Human: Human
+  Animal: Animal
+  Model Type: Model Type
+  Rotate Pitch: Y축 회전
+  Rotate Yaw: Z축 회전
+  Rotate Roll: X축 회전
+  Value above 5 may appear distorted: 5 이상은 왜곡돼 보일 수 있습니다.
+  Blink: 눈 깜빡임
+  Eyebrow: 눈썹
+  Wink: 윙크
+  Pupil X: 눈동자 X
+  Pupil Y: 눈동자 Y
+  AAA: 아아아
+  EEE: 이이이
+  WOO: 우우우
+  Smile: 미소
+  Source Ratio: 원본 반영 비율
+  Sample Ratio: 샘플 비율
+  OnlyExpression: 표정만
+  OnlyRotation: 회전만
+  OnlyMouth: 입만
+  OnlyEyes: 눈만
+  All: 전부
+  Sample Parts: 샘플 파트
+  Face Crop Factor: 얼굴 크롭 비율
+  This enables image restoration with RealESRGAN but slows down the speed: RealESRGAN
+    으로 화질을 향상 시킵니다. 속도는 느려집니다.
+  Enable Image Restoration: 화질 향상
+  Expression Editor: 표정 편집기
+  Expression Video: 표정 영상
+  First frame eyes alignment factor: 첫 프레임 눈 반영 비율
+  First frame mouth alignment factor: 첫 프레임 입 반영 비율
+  GENERATE: 생성
+  Output Video: 결과 영상
+  Video Driven: 영상 변환
+ja:
+  Reference Image: Reference Image
+  Output Image: Output Image
+  Human: Human
+  Animal: Animal
+  Model Type: Model Type
+  Rotate Pitch: Rotate Pitch
+  Rotate Yaw: Rotate Yaw
+  Rotate Roll: Rotate Roll
+  Value above 5 may appear distorted: Value above 5 may appear distorted
+  Blink: Blink
+  Eyebrow: Eyebrow
+  Wink: Wink
+  Pupil X: Pupil X
+  Pupil Y: Pupil Y
+  AAA: AAA
+  EEE: EEE
+  WOO: WOO
+  Smile: Smile
+  Source Ratio: Source Ratio
+  Sample Ratio: Sample Ratio
+  OnlyExpression: OnlyExpression
+  OnlyRotation: OnlyRotation
+  OnlyMouth: OnlyMouth
+  OnlyEyes: OnlyEyes
+  All: All
+  Sample Parts: Sample Parts
+  Face Crop Factor: Face Crop Factor
+  This enables image restoration with RealESRGAN but slows down the speed: This enables
+    image restoration with RealESRGAN but slows down the speed
+  Enable Image Restoration: Enable Image Restoration
+  Expression Editor: Expression Editor
+  Expression Video: Expression Video
+  First frame eyes alignment factor: First frame eyes alignment factor
+  First frame mouth alignment factor: First frame mouth alignment factor
+  GENERATE: GENERATE
+  Output Video: Output Video
+  Video Driven: Video Driven
+es:
+  Reference Image: Reference Image
+  Output Image: Output Image
+  Human: Human
+  Animal: Animal
+  Model Type: Model Type
+  Rotate Pitch: Rotate Pitch
+  Rotate Yaw: Rotate Yaw
+  Rotate Roll: Rotate Roll
+  Value above 5 may appear distorted: Value above 5 may appear distorted
+  Blink: Blink
+  Eyebrow: Eyebrow
+  Wink: Wink
+  Pupil X: Pupil X
+  Pupil Y: Pupil Y
+  AAA: AAA
+  EEE: EEE
+  WOO: WOO
+  Smile: Smile
+  Source Ratio: Source Ratio
+  Sample Ratio: Sample Ratio
+  OnlyExpression: OnlyExpression
+  OnlyRotation: OnlyRotation
+  OnlyMouth: OnlyMouth
+  OnlyEyes: OnlyEyes
+  All: All
+  Sample Parts: Sample Parts
+  Face Crop Factor: Face Crop Factor
+  This enables image restoration with RealESRGAN but slows down the speed: This enables
+    image restoration with RealESRGAN but slows down the speed
+  Enable Image Restoration: Enable Image Restoration
+  Expression Editor: Expression Editor
+  Expression Video: Expression Video
+  First frame eyes alignment factor: First frame eyes alignment factor
+  First frame mouth alignment factor: First frame mouth alignment factor
+  GENERATE: GENERATE
+  Output Video: Output Video
+  Video Driven: Video Driven
+fr:
+  Reference Image: Reference Image
+  Output Image: Output Image
+  Human: Human
+  Animal: Animal
+  Model Type: Model Type
+  Rotate Pitch: Rotate Pitch
+  Rotate Yaw: Rotate Yaw
+  Rotate Roll: Rotate Roll
+  Value above 5 may appear distorted: Value above 5 may appear distorted
+  Blink: Blink
+  Eyebrow: Eyebrow
+  Wink: Wink
+  Pupil X: Pupil X
+  Pupil Y: Pupil Y
+  AAA: AAA
+  EEE: EEE
+  WOO: WOO
+  Smile: Smile
+  Source Ratio: Source Ratio
+  Sample Ratio: Sample Ratio
+  OnlyExpression: OnlyExpression
+  OnlyRotation: OnlyRotation
+  OnlyMouth: OnlyMouth
+  OnlyEyes: OnlyEyes
+  All: All
+  Sample Parts: Sample Parts
+  Face Crop Factor: Face Crop Factor
+  This enables image restoration with RealESRGAN but slows down the speed: This enables
+    image restoration with RealESRGAN but slows down the speed
+  Enable Image Restoration: Enable Image Restoration
+  Expression Editor: Expression Editor
+  Expression Video: Expression Video
+  First frame eyes alignment factor: First frame eyes alignment factor
+  First frame mouth alignment factor: First frame mouth alignment factor
+  GENERATE: GENERATE
+  Output Video: Output Video
+  Video Driven: Video Driven
+de:
+  Reference Image: Reference Image
+  Output Image: Output Image
+  Human: Human
+  Animal: Animal
+  Model Type: Model Type
+  Rotate Pitch: Rotate Pitch
+  Rotate Yaw: Rotate Yaw
+  Rotate Roll: Rotate Roll
+  Value above 5 may appear distorted: Value above 5 may appear distorted
+  Blink: Blink
+  Eyebrow: Eyebrow
+  Wink: Wink
+  Pupil X: Pupil X
+  Pupil Y: Pupil Y
+  AAA: AAA
+  EEE: EEE
+  WOO: WOO
+  Smile: Smile
+  Source Ratio: Source Ratio
+  Sample Ratio: Sample Ratio
+  OnlyExpression: OnlyExpression
+  OnlyRotation: OnlyRotation
+  OnlyMouth: OnlyMouth
+  OnlyEyes: OnlyEyes
+  All: All
+  Sample Parts: Sample Parts
+  Face Crop Factor: Face Crop Factor
+  This enables image restoration with RealESRGAN but slows down the speed: This enables
+    image restoration with RealESRGAN but slows down the speed
+  Enable Image Restoration: Enable Image Restoration
+  Expression Editor: Expression Editor
+  Expression Video: Expression Video
+  First frame eyes alignment factor: First frame eyes alignment factor
+  First frame mouth alignment factor: First frame mouth alignment factor
+  GENERATE: GENERATE
+  Output Video: Output Video
+  Video Driven: Video Driven
+zh:
+  Reference Image: Reference Image
+  Output Image: Output Image
+  Human: Human
+  Animal: Animal
+  Model Type: Model Type
+  Rotate Pitch: Rotate Pitch
+  Rotate Yaw: Rotate Yaw
+  Rotate Roll: Rotate Roll
+  Value above 5 may appear distorted: Value above 5 may appear distorted
+  Blink: Blink
+  Eyebrow: Eyebrow
+  Wink: Wink
+  Pupil X: Pupil X
+  Pupil Y: Pupil Y
+  AAA: AAA
+  EEE: EEE
+  WOO: WOO
+  Smile: Smile
+  Source Ratio: Source Ratio
+  Sample Ratio: Sample Ratio
+  OnlyExpression: OnlyExpression
+  OnlyRotation: OnlyRotation
+  OnlyMouth: OnlyMouth
+  OnlyEyes: OnlyEyes
+  All: All
+  Sample Parts: Sample Parts
+  Face Crop Factor: Face Crop Factor
+  This enables image restoration with RealESRGAN but slows down the speed: This enables
+    image restoration with RealESRGAN but slows down the speed
+  Enable Image Restoration: Enable Image Restoration
+  Expression Editor: Expression Editor
+  Expression Video: Expression Video
+  First frame eyes alignment factor: First frame eyes alignment factor
+  First frame mouth alignment factor: First frame mouth alignment factor
+  GENERATE: GENERATE
+  Output Video: Output Video
+  Video Driven: Video Driven
+uk:
+  Reference Image: Reference Image
+  Output Image: Output Image
+  Human: Human
+  Animal: Animal
+  Model Type: Model Type
+  Rotate Pitch: Rotate Pitch
+  Rotate Yaw: Rotate Yaw
+  Rotate Roll: Rotate Roll
+  Value above 5 may appear distorted: Value above 5 may appear distorted
+  Blink: Blink
+  Eyebrow: Eyebrow
+  Wink: Wink
+  Pupil X: Pupil X
+  Pupil Y: Pupil Y
+  AAA: AAA
+  EEE: EEE
+  WOO: WOO
+  Smile: Smile
+  Source Ratio: Source Ratio
+  Sample Ratio: Sample Ratio
+  OnlyExpression: OnlyExpression
+  OnlyRotation: OnlyRotation
+  OnlyMouth: OnlyMouth
+  OnlyEyes: OnlyEyes
+  All: All
+  Sample Parts: Sample Parts
+  Face Crop Factor: Face Crop Factor
+  This enables image restoration with RealESRGAN but slows down the speed: This enables
+    image restoration with RealESRGAN but slows down the speed
+  Enable Image Restoration: Enable Image Restoration
+  Expression Editor: Expression Editor
+  Expression Video: Expression Video
+  First frame eyes alignment factor: First frame eyes alignment factor
+  First frame mouth alignment factor: First frame mouth alignment factor
+  GENERATE: GENERATE
+  Output Video: Output Video
+  Video Driven: Video Driven
+ru:
+  Reference Image: Reference Image
+  Output Image: Output Image
+  Human: Human
+  Animal: Animal
+  Model Type: Model Type
+  Rotate Pitch: Rotate Pitch
+  Rotate Yaw: Rotate Yaw
+  Rotate Roll: Rotate Roll
+  Value above 5 may appear distorted: Value above 5 may appear distorted
+  Blink: Blink
+  Eyebrow: Eyebrow
+  Wink: Wink
+  Pupil X: Pupil X
+  Pupil Y: Pupil Y
+  AAA: AAA
+  EEE: EEE
+  WOO: WOO
+  Smile: Smile
+  Source Ratio: Source Ratio
+  Sample Ratio: Sample Ratio
+  OnlyExpression: OnlyExpression
+  OnlyRotation: OnlyRotation
+  OnlyMouth: OnlyMouth
+  OnlyEyes: OnlyEyes
+  All: All
+  Sample Parts: Sample Parts
+  Face Crop Factor: Face Crop Factor
+  This enables image restoration with RealESRGAN but slows down the speed: This enables
+    image restoration with RealESRGAN but slows down the speed
+  Enable Image Restoration: Enable Image Restoration
+  Expression Editor: Expression Editor
+  Expression Video: Expression Video
+  First frame eyes alignment factor: First frame eyes alignment factor
+  First frame mouth alignment factor: First frame mouth alignment factor
+  GENERATE: GENERATE
+  Output Video: Output Video
+  Video Driven: Video Driven
+tr:
+  Reference Image: Reference Image
+  Output Image: Output Image
+  Human: Human
+  Animal: Animal
+  Model Type: Model Type
+  Rotate Pitch: Rotate Pitch
+  Rotate Yaw: Rotate Yaw
+  Rotate Roll: Rotate Roll
+  Value above 5 may appear distorted: Value above 5 may appear distorted
+  Blink: Blink
+  Eyebrow: Eyebrow
+  Wink: Wink
+  Pupil X: Pupil X
+  Pupil Y: Pupil Y
+  AAA: AAA
+  EEE: EEE
+  WOO: WOO
+  Smile: Smile
+  Source Ratio: Source Ratio
+  Sample Ratio: Sample Ratio
+  OnlyExpression: OnlyExpression
+  OnlyRotation: OnlyRotation
+  OnlyMouth: OnlyMouth
+  OnlyEyes: OnlyEyes
+  All: All
+  Sample Parts: Sample Parts
+  Face Crop Factor: Face Crop Factor
+  This enables image restoration with RealESRGAN but slows down the speed: This enables
+    image restoration with RealESRGAN but slows down the speed
+  Enable Image Restoration: Enable Image Restoration
+  Expression Editor: Expression Editor
+  Expression Video: Expression Video
+  First frame eyes alignment factor: First frame eyes alignment factor
+  First frame mouth alignment factor: First frame mouth alignment factor
+  GENERATE: GENERATE
+  Output Video: Output Video
+  Video Driven: Video Driven

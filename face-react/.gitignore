@@ -1,0 +1,17 @@
+venv/
+.venv/
+.idea/
+models/
+outputs/
+*.log
+*.png
+*.jpg
+*.jpeg
+!modules/utils/resources/*.png
+__pycache__/
+.pytest_cache/
+tools/bench_birefnet_out/
+tts_reading_suggestions.jsonl
+tts_reading_ignore.json
+viewers.db
+input_guard_model.json

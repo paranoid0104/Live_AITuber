@@ -1,0 +1,11 @@
+.venv/
+node_modules/
+.env
+*.db
+logs/
+runtime_logs/
+__pycache__/
+models/
+pretrained_models/
+*.engine
+chat-reader/output/

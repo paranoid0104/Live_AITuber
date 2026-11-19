@@ -1,0 +1,42 @@
+# Default models can be changed freely; they can also be overridden at runtime
+# via the "model" field of /api/llm_backend.
+openrouter:
+  kind: openai
+  api_base: https://openrouter.ai/api/v1
+  key_env: OPENROUTER_API_KEY
+  model: openai/gpt-6-luna
+  supports_json_schema: true
+  supports_temperature: false
+  supports_penalties: false
+openai:
+  kind: openai
+  api_base: null
+  key_env: OPENAI_API_KEY
+  model: gpt-5.1
+  supports_json_schema: true
+  supports_temperature: false
+  supports_penalties: false
+anthropic:
+  kind: anthropic
+  api_base: null
+  key_env: ANTHROPIC_API_KEY
+  model: claude-haiku-4-5
+  supports_json_schema: false
+  supports_temperature: true
+  supports_penalties: false
+xai:
+  kind: openai
+  api_base: https://api.x.ai/v1
+  key_env: XAI_API_KEY
+  model: grok-4.20-0309-non-reasoning
+  supports_json_schema: true
+  supports_temperature: true
+  supports_penalties: false
+sakura:
+  kind: openai
+  api_base: https://api.ai.sakura.ad.jp/v1
+  key_env: SAKURA_AI_API_KEY
+  model: preview/gemma-4-31B-it
+  supports_json_schema: true
+  supports_temperature: true
+  supports_penalties: false

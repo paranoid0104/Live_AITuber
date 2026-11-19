@@ -1,0 +1,1759 @@
+.appShell {
+  position: relative;
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: #101114;
+  color: #f4f6f8;
+  overflow: hidden;
+}
+
+/* Drag handle on the boundary between the stage and the settings pane.
+   Its `right` (px) is set inline to the current pane width. */
+.paneResizeHandle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  margin-right: -5px;
+  z-index: 30;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.paneResizeHandle::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: rgba(159, 122, 234, 0.35);
+  transition: background 0.12s;
+}
+
+.paneResizeHandle:hover::before,
+.paneResizeHandle:active::before {
+  background: #9f7aea;
+}
+
+.appShell.settingsOpen {
+  grid-template-columns: minmax(0, 1fr) clamp(340px, 28vw, 440px);
+}
+
+.appShell.canvasWindow {
+  display: block;
+  min-height: 100vh;
+  overflow: hidden;
+  background: transparent;
+}
+
+.stagePane {
+  --background-sample-color: #ffffff;
+  min-height: 100vh;
+  min-width: 0;
+  padding: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  border-right: 1px solid #2b3036;
+  background: #17191d;
+}
+
+.canvasWindow .stagePane {
+  min-height: 100vh;
+  padding: 0;
+  border-right: 0;
+  background: transparent;
+}
+
+.portraitFrame {
+  --stage-scale: min(calc(100cqw / var(--canvas-w)), calc(100cqh / var(--canvas-h)), 1);
+  container-type: size;
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  min-height: 0;
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  overflow: hidden;
+}
+
+.canvasWindow .portraitFrame {
+  width: 100vw;
+  height: 100vh;
+}
+
+.canvasStage {
+  --app-pri: #7c3aed;
+  --app-pink: #f472b6;
+  --app-cyan: #22d3ee;
+  --app-blue: #818cf8;
+  --app-text: #f0eaff;
+  --app-glass: rgba(124, 58, 237, 0.24);
+  --app-border: rgba(124, 58, 237, 0.4);
+  --app-chat-bg: #fff0fe;
+  --app-comment-bg: rgba(0, 0, 0, 0.5);
+  --app-chat-text: #2e2a38;
+  --app-chat-user: #2e2a38;
+  --app-chat-user-card: #22d3ee;
+  --app-chat-user-text: #0f4f63;
+  --app-topic-text: #22d3ee;
+  --airi-chat-font: "Nunito Variable", "Nunito", "Kiwi Maru", "Comfortaa Variable", "Comfortaa", "DM Sans Variable", "DM Sans", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--canvas-w);
+  height: var(--canvas-h);
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: 24px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.34);
+  font-family: "Yu Gothic", "Meiryo", sans-serif;
+  transform: translate(-50%, -50%) scale(var(--stage-scale));
+  transform-origin: center center;
+}
+
+.canvasStage.isControlOnly > :not(.controlOnlyNotice):not(.canvasUtilityButtons) {
+  display: none;
+}
+
+.hiddenAudio {
+  display: none;
+}
+
+.controlOnlyNotice {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-content: center;
+  gap: 10px;
+  padding: 32px;
+  background: linear-gradient(135deg, rgba(20, 17, 28, 0.96), rgba(45, 31, 68, 0.96));
+  color: #f8f2ff;
+  text-align: center;
+}
+
+.controlOnlyNotice strong {
+  color: #f9a8d4;
+  font-size: 18px;
+}
+
+.controlOnlyNotice span {
+  color: #e9d5ff;
+  font-size: 13px;
+}
+
+.canvasWindow .canvasStage {
+  position: relative;
+  left: auto;
+  top: auto;
+  width: 100vw;
+  height: 100vh;
+  transform: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Portrait capture window: keep the 9:16 canvas uniform and letterbox the
+   remainder, so an inexact Chrome inner size cannot stretch the stream. Landscape
+   canvasWindow keeps the 100vw/100vh fill above (OBS sizes its source exactly). */
+.canvasWindow.portraitCanvas .portraitFrame {
+  container-type: size;
+  width: 100vw;
+  height: 100vh;
+  background: #000;
+}
+
+.canvasWindow.portraitCanvas .canvasStage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--canvas-w);
+  height: var(--canvas-h);
+  transform: translate(-50%, -50%) scale(var(--stage-scale));
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.canvasStage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.stageCanvas {
+  z-index: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.portraitLayerCanvas {
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* スピーチカード (字幕) はステージの最前面。デバッグ表示 (z8) 未満。 */
+.foregroundLayerCanvas {
+  z-index: 6;
+  pointer-events: none;
+}
+
+.stageCanvas:active {
+  cursor: grabbing;
+}
+
+.cornerFrame {
+  position: absolute;
+  z-index: 2;
+  width: 60px;
+  height: 60px;
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.cornerFrame.tl {
+  top: 12px;
+  left: 12px;
+}
+
+.cornerFrame.tr {
+  top: 12px;
+  right: 12px;
+  transform: scaleX(-1);
+}
+
+.cornerFrame.bl {
+  bottom: 12px;
+  left: 12px;
+  transform: scaleY(-1);
+}
+
+.cornerFrame.br {
+  right: 12px;
+  bottom: 12px;
+  transform: scale(-1);
+}
+
+.streamTopBar {
+  position: absolute;
+  inset: 24px 24px auto;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  pointer-events: none;
+}
+
+.streamLogoArea {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.streamLogoIcon {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--app-pri), var(--app-pink));
+  color: #fff;
+  font-size: 22px;
+  font-weight: 900;
+  box-shadow: 0 0 20px rgba(124, 58, 237, 0.5), 0 0 40px rgba(244, 114, 182, 0.22);
+  animation: logoPulse 3s ease-in-out infinite;
+}
+
+.streamLogoIcon::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 2px solid transparent;
+  border-radius: 18px;
+  background: linear-gradient(135deg, var(--app-cyan), var(--app-pink), var(--app-pri)) border-box;
+  -webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: hueSpin 4s linear infinite;
+}
+
+.streamLogoText {
+  display: flex;
+  flex-direction: column;
+}
+
+.streamName {
+  background: linear-gradient(90deg, #8b5cf6, #db2777);
+  -webkit-background-clip: text;
+  color: transparent;
+  font-family: "Orbitron", sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+
+.streamSub {
+  background: linear-gradient(90deg, #f472b6, #db2777);
+  -webkit-background-clip: text;
+  color: transparent;
+  font-family: "Zen Maru Gothic", sans-serif;
+  font-size: 11px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+
+.streamPills {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* 最低でも下の COMMENT カードと同じ幅 (右端も揃う)。文字が収まらない時だけ左へ広がる。 */
+  min-width: 300px;
+}
+
+/* 文字の長さで幅を取ってから余りを均等に分ける。折り返すと日付だけ 2 行になり縦に伸びるので折り返さない。 */
+.streamPill {
+  flex: 1 0 auto;
+  white-space: nowrap;
+  justify-content: center;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 24px;
+  background: var(--app-glass);
+  color: var(--app-text);
+  font-size: 13px;
+  font-weight: 900;
+  backdrop-filter: blur(12px);
+  box-shadow: -10px 12px 24px rgba(86, 61, 124, 0.22);
+}
+
+.streamPill .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  animation: blinkDot 1.5s ease-in-out infinite;
+}
+
+.streamPill.live .dot {
+  background: #ef4444;
+  box-shadow: 0 0 8px #ef4444;
+}
+
+.streamPill.live {
+  color: #fc8d8d;
+}
+
+.streamPill.viewers .dot {
+  background: var(--app-cyan);
+  box-shadow: 0 0 8px var(--app-cyan);
+}
+
+.streamPill.time {
+  color: var(--app-cyan);
+  font-variant-numeric: tabular-nums;
+}
+
+.conversationOverlay {
+  position: absolute;
+  left: 24px;
+  top: 84px;
+  z-index: 1;
+  width: 420px;
+  height: 892px;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  border-radius: 20px;
+  color: var(--app-text);
+  font-family: var(--airi-chat-font);
+  box-shadow:
+    -18px 24px 54px rgba(28, 18, 46, 0.34),
+    -6px 10px 20px rgba(28, 18, 46, 0.22),
+    8px -8px 18px rgba(255, 255, 255, 0.34),
+    inset -1px 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+.overlayHeader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border: 2px solid var(--app-border);
+  border-bottom: none;
+  border-radius: 20px 20px 0 0;
+  background: var(--app-chat-header-bg, var(--app-glass));
+  color: var(--app-pri);
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  backdrop-filter: blur(16px);
+}
+
+.overlayHeader svg {
+  color: var(--app-pink);
+}
+
+audio {
+  width: 100%;
+  height: 42px;
+}
+
+.controlPane {
+  height: 100vh;
+  overflow: auto;
+  padding: 22px;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  background: #f7f8fa;
+  color: #1d2329;
+  /* Lets the sticky tab bar size to the visible width (100cqi) instead of the
+     horizontally-overflowing content width, so all tabs stay reachable. */
+  container-type: inline-size;
+}
+
+.controlPane.isClosed {
+  display: none;
+}
+
+/* Settings-pane tab bar: sticks to the top of the scrolling control pane and is
+   width-capped to the visible area (100cqi) so it never follows the pane's
+   pre-existing horizontal overflow; tabs wrap to a second row when too narrow. */
+.settingsTabBar {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  width: 100cqi;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px;
+  background: #eef0f4;
+  border: 1px solid #dde2e8;
+  border-radius: 10px;
+}
+
+.settingsTab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 1 1 auto;
+  min-width: 56px;
+  padding: 7px 8px;
+  border: 1px solid #d8c8ff;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #6d42d5;
+  font-size: 12.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.settingsTab:hover {
+  border-color: #9f7aea;
+}
+
+.settingsTab.isActive {
+  border-color: #9f7aea;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.2), rgba(244, 114, 182, 0.16));
+  color: #4c1d95;
+}
+
+/* Panels for non-active tabs stay mounted but hidden. */
+.tabHidden {
+  display: none !important;
+}
+
+.panel {
+  background: #fff;
+  border: 1px solid #dde2e8;
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.panelTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: #26323d;
+  font-weight: 800;
+}
+
+.messageToolsPanel {
+  display: grid;
+  gap: 10px;
+}
+
+.messageToolsPanel .debugModeSwitch,
+.messageToolsPanel .avatarResourceTools {
+  margin: 0;
+}
+
+.statusGrid {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 8px 12px;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+
+.statusGrid span {
+  color: #66717c;
+}
+
+.statusGrid strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statusGrid .colorValue {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.statusGrid .colorValue i {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  border: 1px solid #c9d2dc;
+  border-radius: 4px;
+}
+
+.statusGrid.compact {
+  margin-top: 12px;
+  margin-bottom: 0;
+}
+
+.portraitCoordinateReadout {
+  padding: 10px 12px;
+  border: 1px solid #d8c8ff;
+  border-radius: 6px;
+  background: #fbf7ff;
+}
+
+.broadcastSourceUrl {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid #d8c8ff;
+  border-radius: 6px;
+  background: #f6f0ff;
+  color: #5b21b6;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.4;
+  word-break: break-all;
+}
+
+button {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid #1f5fa7;
+  border-radius: 6px;
+  padding: 0 14px;
+  background: #1f6fbd;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+button.secondary {
+  border-color: #257b66;
+  background: #26836c;
+}
+
+button.ghost,
+button.iconButton,
+button.settingsButton {
+  border-color: #c9d2dc;
+  background: #fff;
+  color: #26323d;
+}
+
+button.settingsButton {
+  min-width: 96px;
+}
+
+.canvasUtilityButtons {
+  position: absolute;
+  /* Sit just above the purple divider line (drawn at 75% of the stage height). */
+  top: calc(75% - 60px);
+  right: 24px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* OBS 用の canvasWindow では 3 つとも押せない飾りなので、配信画面には出さない (操作タブでは従来どおり)。 */
+.appShell.canvasWindow .canvasUtilityButtons {
+  display: none;
+}
+
+button.fullWidth {
+  width: 100%;
+  margin-top: 10px;
+}
+
+button.iconOnlyButton {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-color: #c9d2dc;
+  background: #fff;
+  color: #7c3aed;
+}
+
+.fileButton {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #1f5fa7;
+  border-radius: 6px;
+  padding: 0 14px;
+  background: #1f6fbd;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.fileButton input {
+  display: none;
+}
+
+textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  border: 1px solid #c9d2dc;
+  border-radius: 6px;
+  padding: 12px;
+  color: #1d2329;
+  background: #fbfcfd;
+  font: inherit;
+  line-height: 1.45;
+}
+
+textarea:focus {
+  outline: 2px solid #9fc5ff;
+  border-color: #3481d7;
+}
+
+input[type='text'],
+.dictionaryRow input {
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid #c9d2dc;
+  border-radius: 6px;
+  padding: 9px 10px;
+  color: #1d2329;
+  background: #fbfcfd;
+  font: inherit;
+  font-size: 13px;
+}
+
+input[type='text']:focus,
+.dictionaryRow input:focus {
+  outline: 2px solid #9fc5ff;
+  border-color: #3481d7;
+}
+
+.buttonRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.buttonRow.tight {
+  margin: 0 0 10px;
+}
+
+.speechInputRow {
+  display: grid;
+  grid-template-columns: minmax(148px, max-content) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.speechInputRow button {
+  min-height: 38px;
+}
+
+.speechInputStatus {
+  min-width: 0;
+  color: #4b5563;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.speechInputStatus.error {
+  color: #b42318;
+}
+
+.micLevelMeter {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  border: 1px solid #d8c7ff;
+  border-radius: 999px;
+  background: #f7f2ff;
+}
+
+.micLevelMeter i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #22d3ee, #a855f7, #f472b6);
+  transition: transform 80ms linear;
+}
+
+.toggleRow,
+.fieldRow {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  color: #26323d;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.toggleRow {
+  grid-template-columns: auto 1fr;
+}
+
+.hintRow {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(214, 138, 44, 0.14);
+  color: #7a4b12;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.fieldRow {
+  grid-template-columns: 78px minmax(0, 1fr) 36px;
+}
+
+.fieldRow input[type='color'] {
+  width: 100%;
+  height: 34px;
+  border: 1px solid #c9d2dc;
+  border-radius: 6px;
+  padding: 2px;
+  background: #fff;
+}
+
+.fieldRow input[type='range'] {
+  width: 100%;
+  accent-color: #1f6fbd;
+}
+
+.fieldRow strong {
+  text-align: right;
+  font-size: 13px;
+}
+
+.dictionaryList {
+  display: grid;
+  gap: 8px;
+  max-height: 156px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.dictionaryRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px;
+  gap: 8px;
+  align-items: center;
+}
+
+.dictionaryEmpty {
+  border: 1px dashed rgba(124, 58, 237, 0.28);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: #7b6d8f;
+  background: rgba(255, 255, 255, 0.62);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.dictionaryBrowser {
+  margin-top: 12px;
+  border: 1px solid rgba(124, 58, 237, 0.28);
+  border-radius: 10px;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.68);
+}
+
+.dictionaryBrowserTitle {
+  margin-bottom: 8px;
+  color: #7c3aed;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.dictionaryRegisteredList {
+  display: grid;
+  gap: 8px;
+  max-height: 280px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.dictionaryRegisteredRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px;
+  gap: 8px;
+  align-items: center;
+  border: 1px solid rgba(201, 210, 220, 0.86);
+  border-radius: 8px;
+  padding: 6px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.suggestionRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto 36px 36px;
+  gap: 8px;
+  align-items: center;
+  border: 1px solid rgba(201, 210, 220, 0.86);
+  border-radius: 8px;
+  padding: 6px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.suggestionRow > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.suggestionBadge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(124, 58, 237, 0.12);
+  color: #7c3aed;
+  font-size: 11px;
+  font-weight: 900;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.dictionaryRegisteredRow span,
+.dictionaryRegisteredRow strong {
+  min-width: 0;
+  overflow: hidden;
+  color: #26323d;
+  font-size: 13px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dictionaryRegisteredRow strong {
+  color: #7c3aed;
+  font-weight: 800;
+}
+
+.dictionaryMeta {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  color: #66717c;
+  font-size: 12px;
+}
+
+/* 視聴者情報ブラウザ (配信タブ) */
+.viewerRow {
+  display: grid;
+  gap: 4px;
+  border: 1px solid rgba(201, 210, 220, 0.86);
+  border-radius: 8px;
+  padding: 6px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.viewerEditRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 36px 36px;
+  gap: 8px;
+  align-items: center;
+}
+
+.viewerRegisteredToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #66717c;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.viewerMetaLine {
+  color: #7b6d8f;
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.visemePreview {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.visemePreview img,
+.visemePreviewEmpty {
+  width: 100%;
+  max-width: 300px;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border: 1px solid rgba(124, 58, 237, 0.24);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.visemePreviewEmpty {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  color: #7b6d8f;
+  font-size: 11px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.visemePreviewCaption {
+  color: #7b6d8f;
+  font-size: 11px;
+}
+
+.visemePreviewStale {
+  margin-left: 6px;
+  color: #c2410c;
+}
+
+.visemeCard.isPreviewing {
+  border-color: #a855f7;
+  box-shadow: 0 0 0 1px rgba(168, 85, 247, 0.35);
+}
+
+.visemeEditor {
+  display: grid;
+  gap: 10px;
+  max-height: 420px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.visemeCard {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  border: 1px solid rgba(124, 58, 237, 0.18);
+  border-radius: 8px;
+  padding: 10px;
+  background: linear-gradient(135deg, rgba(255, 240, 254, 0.88), rgba(248, 244, 255, 0.92));
+}
+
+.visemeName {
+  min-height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #a855f7, #f472b6);
+  color: #fff;
+  font-size: 22px;
+  font-weight: 900;
+}
+
+.visemeControls {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.visemeParamRow {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 74px;
+  align-items: center;
+  gap: 8px;
+  color: #26323d;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.visemeParamRow input[type='range'] {
+  width: 100%;
+  min-width: 0;
+  accent-color: #a855f7;
+}
+
+.visemeParamRow input[type='number'] {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid #c9d2dc;
+  border-radius: 6px;
+  padding: 6px 8px;
+  color: #1d2329;
+  background: #fff;
+  font: inherit;
+  font-size: 12px;
+}
+
+.dictionaryMeta strong {
+  color: #26323d;
+}
+
+.dictionaryPath {
+  margin-top: 6px;
+  overflow: hidden;
+  color: #8a95a1;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metricsPanel {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.metric {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid #e2e7ed;
+  border-radius: 6px;
+  background: #fafbfc;
+}
+
+.metric svg {
+  color: #3b78b8;
+}
+
+.metric span {
+  color: #66717c;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.metric strong {
+  font-size: 18px;
+}
+
+.errorBox {
+  border: 1px solid #e5a0a9;
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #fff1f3;
+  color: #9a2335;
+  font-weight: 700;
+}
+
+.debugPanel dl,
+.responseTextPanel dl {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.themeEditor {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.themeEditorTitle {
+  color: #66717c;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.themeColorField {
+  grid-template-columns: 82px 44px minmax(78px, 1fr);
+}
+
+.themeColorField strong {
+  text-align: left;
+  font-family: "Consolas", "Cascadia Mono", monospace;
+}
+
+.themeAlphaField {
+  grid-template-columns: 82px minmax(0, 1fr) 48px;
+}
+
+.debugTextField {
+  grid-template-columns: 78px minmax(0, 1fr);
+}
+
+.cropFactorField {
+  grid-template-columns: 78px minmax(96px, 1fr) 64px 76px 44px;
+}
+
+.cropFactorField input[type='range'] {
+  width: 100%;
+  min-width: 0;
+  accent-color: #7c3aed;
+}
+
+.cropFactorField input[type='number'] {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #ccd5df;
+  border-radius: 6px;
+  padding: 7px 8px;
+  color: #26323d;
+  font: inherit;
+  font-size: 13px;
+}
+
+.cropFactorField button {
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.debugModeSwitch {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 14px;
+}
+
+.debugModeSwitch > span {
+  color: #66717c;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.segmentedButtons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.segmentedButtons button {
+  min-height: 34px;
+  border: 1px solid #d8c8ff;
+  background: rgba(255, 255, 255, 0.76);
+  color: #6d42d5;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.segmentedButtons button.isActive {
+  border-color: #9f7aea;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.2), rgba(244, 114, 182, 0.16));
+  color: #4c1d95;
+}
+
+.pointerRollField {
+  grid-template-columns: 78px minmax(0, 1fr) 44px;
+  margin-top: 0;
+}
+
+.pointerRollField input[type='range'] {
+  width: 100%;
+  min-width: 0;
+  accent-color: #7c3aed;
+}
+
+.pointerRollField input:disabled {
+  opacity: 0.42;
+}
+
+.avatarResourceTools {
+  margin: 10px 0 14px;
+}
+
+.portraitTransformEditor {
+  margin-top: 4px;
+}
+
+.debugTransformField {
+  grid-template-columns: 56px minmax(0, 1fr) 82px;
+}
+
+.debugTransformField input[type='number'] {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #ccd5df;
+  border-radius: 6px;
+  padding: 7px 8px;
+  color: #26323d;
+  font: inherit;
+  font-size: 13px;
+}
+
+.debugPanel dt,
+.responseTextPanel dt {
+  color: #66717c;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.debugPanel dd,
+.responseTextPanel dd {
+  margin: 0;
+  max-height: 92px;
+  overflow: auto;
+  padding: 10px;
+  border-radius: 6px;
+  background: #f2f5f7;
+  color: #20262d;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.messageList {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 14px;
+  border: 2px solid var(--app-border);
+  border-top: none;
+  border-radius: 0 0 20px 20px;
+  background: var(--app-chat-bg);
+  backdrop-filter: blur(20px);
+}
+
+.empty {
+  margin: 0;
+  color: #66717c;
+}
+
+.message {
+  flex: 0 0 auto;
+  border: 1px solid rgba(124, 58, 237, 0.12);
+  border-radius: 14px;
+  padding: 10px 12px;
+  background: rgba(124, 58, 237, 0.08);
+  color: var(--app-text);
+  animation: messageSlide 0.4s ease-out;
+}
+
+.message.ai {
+  position: relative;
+  overflow: hidden;
+  border-color: rgba(244, 114, 182, 0.25);
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.15), rgba(244, 114, 182, 0.1));
+}
+
+.message.ai::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, var(--app-pri), var(--app-pink));
+}
+
+.message.user {
+  border-color: rgba(34, 211, 238, 0.34);
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.18), rgba(129, 140, 248, 0.08));
+}
+
+.message header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+  color: var(--app-chat-user);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.messageAvatar {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--app-pri), var(--app-pink));
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.messageAvatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+.message.user .messageAvatar {
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.42), rgba(14, 165, 233, 0.28));
+  color: #ecfeff;
+}
+
+.message.user header {
+  color: var(--app-chat-user-card);
+}
+
+.message.user p {
+  color: var(--app-chat-user-text);
+}
+
+.message time {
+  margin-left: auto;
+  font-size: 10px;
+  color: currentColor;
+}
+
+.message p {
+  margin: 0;
+  padding-left: 32px;
+  color: var(--app-chat-text);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.streamRightDeck {
+  position: absolute;
+  right: 24px;
+  bottom: calc(25% + 220px);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.broadcastCommentCard {
+  width: 100%;
+  height: 100%;
+  min-height: 238px;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 2px solid var(--app-border);
+  border-radius: 16px;
+  background: var(--app-comment-bg);
+  color: #2e2a38;
+  backdrop-filter: blur(16px);
+  box-shadow: -12px 14px 28px rgba(86, 61, 124, 0.24);
+}
+
+.broadcastCommentHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--app-pri);
+  font-family: "Orbitron", sans-serif;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 1.4px;
+}
+
+.broadcastCommentHeader svg {
+  color: var(--app-pink);
+}
+
+.broadcastCommentList {
+  display: grid;
+  align-content: end;
+  gap: 8px;
+  min-height: 188px;
+  overflow: hidden;
+}
+
+.broadcastCommentEmpty {
+  margin: 0;
+  color: rgba(46, 42, 56, 0.58);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.broadcastCommentItem {
+  padding: 3px 2px;
+  animation: messageSlide 0.4s ease-out;
+}
+
+.broadcastCommentAvatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  vertical-align: middle;
+  margin-right: 6px;
+  border: 2px solid #f9a8d4;
+}
+
+.broadcastCommentItem header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 5px;
+  color: var(--app-topic-text);
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.broadcastCommentItem time {
+  margin-left: auto;
+  color: rgba(46, 42, 56, 0.72);
+  font-size: 10px;
+}
+
+.broadcastCommentItem p {
+  margin: 0;
+  /* White text with a soft-pink outline (stroke drawn behind the fill so the white stays crisp). */
+  color: #fff;
+  -webkit-text-stroke: 3px #f9a8d4;
+  paint-order: stroke fill;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.42;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Username: white text with a light-purple outline (vs the pink outline on the message). */
+.broadcastCommentAuthor {
+  color: #fff;
+  -webkit-text-stroke: 3px #c4b5fd;
+  paint-order: stroke fill;
+}
+
+.streamStatusDeck {
+  position: absolute;
+  right: 24px;
+  /* Sit toward the top of the pink band, just below the purple divider line. */
+  bottom: 50px;
+  /* .portraitLayerCanvas (z2) より後ろに置く。 */
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.streamStatus {
+  width: 300px;
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border: 2px solid var(--app-border);
+  border-radius: 12px;
+  background: var(--app-glass);
+  color: var(--app-text);
+  backdrop-filter: blur(16px);
+  box-shadow: -12px 14px 28px rgba(86, 61, 124, 0.24);
+}
+
+.statusIcon {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  font-size: 17px;
+  font-weight: 900;
+}
+
+.streamStatus span {
+  display: block;
+  color: var(--app-pri);
+  font-size: 9px;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+}
+
+.streamStatus strong {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  color: inherit;
+  font-size: 13px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.streamStatus.mood .statusIcon {
+  background: rgba(244, 114, 182, 0.15);
+  color: var(--app-pink);
+}
+
+.streamStatus.mood strong {
+  color: var(--app-pink);
+}
+
+.streamStatus.topic .statusIcon {
+  background: rgba(34, 211, 238, 0.15);
+  color: var(--app-topic-text);
+}
+
+.streamStatus.topic strong {
+  color: var(--app-topic-text);
+}
+
+.streamStatus.ai .statusIcon {
+  background: rgba(129, 140, 248, 0.15);
+  color: var(--app-blue);
+}
+
+.streamStatus.ai strong {
+  color: var(--app-blue);
+}
+
+.audioBars {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  z-index: 2;
+  height: 50px;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.audioBars span {
+  width: 4px;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, var(--app-pink), var(--app-pri));
+  opacity: 0.35;
+  animation: none;
+  animation-delay: var(--bar-delay);
+}
+
+.audioBars.isActive span {
+  opacity: 0.85;
+  animation: audioWave 0.8s ease-in-out infinite;
+  animation-delay: var(--bar-delay);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes logoPulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+@keyframes hueSpin {
+  to {
+    filter: hue-rotate(360deg);
+  }
+}
+
+@keyframes blinkDot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@keyframes messageSlide {
+  from {
+    opacity: 0;
+    transform: translateX(30px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes audioWave {
+  0%,
+  100% {
+    height: 8px;
+  }
+
+  50% {
+    height: var(--bar-height);
+  }
+}
+
+@media (max-width: 1180px) {
+  .appShell.settingsOpen {
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 34vw, 400px);
+  }
+
+  .controlPane {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 980px) {
+  .appShell:not(.canvasWindow) {
+    min-height: 100vh;
+    grid-template-columns: 1fr;
+    overflow: auto;
+  }
+
+  .appShell:not(.canvasWindow).settingsOpen {
+    grid-template-columns: 1fr;
+  }
+
+  .appShell:not(.canvasWindow) .stagePane {
+    min-height: min(100vh, 56.25vw);
+    height: min(100vh, 56.25vw);
+    border-right: none;
+    border-bottom: 1px solid #2b3036;
+  }
+
+  .appShell:not(.canvasWindow) .portraitFrame {
+    height: 100%;
+  }
+
+  .appShell:not(.canvasWindow) .streamTopBar,
+  .appShell:not(.canvasWindow) .streamRightDeck,
+  .appShell:not(.canvasWindow) .streamStatusDeck,
+  .appShell:not(.canvasWindow) .audioBars {
+    display: none;
+  }
+
+  .appShell:not(.canvasWindow) .controlPane {
+    height: auto;
+    max-height: none;
+    padding: 14px;
+  }
+}
+
+@media (max-width: 640px) {
+  .appShell:not(.canvasWindow) .stagePane {
+    min-height: 56.25vw;
+    height: 56.25vw;
+  }
+
+  .appShell:not(.canvasWindow) .controlPane {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .appShell:not(.canvasWindow) .panel {
+    padding: 12px;
+  }
+
+  .appShell:not(.canvasWindow) .chatForm,
+  .appShell:not(.canvasWindow) .fieldRow,
+  .appShell:not(.canvasWindow) .debugTextField,
+  .appShell:not(.canvasWindow) .speechInputRow {
+    grid-template-columns: 1fr;
+  }
+}
+
+.visemeEmotionTabBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.visemeEmotionTab {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 9px;
+  border: 1px solid #d8c8ff;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #6d42d5;
+  font-size: 11.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.visemeEmotionTab:hover {
+  border-color: #9f7aea;
+}
+
+.visemeEmotionTab.isActive {
+  border-color: #9f7aea;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.2), rgba(244, 114, 182, 0.16));
+  color: #4c1d95;
+}
+
+.visemeEmotionTab.isEdited:not(.isActive) {
+  border-color: rgba(244, 114, 182, 0.6);
+}
