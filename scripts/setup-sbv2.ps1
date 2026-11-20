@@ -15,7 +15,7 @@ if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
     throw "Folder not found: $Path . Clone Style-Bert-VITS2 there first."
 }
 $sbv2 = (Resolve-Path -LiteralPath $Path).Path
-foreach ($f in @('initialize.py', 'server_fastapi.py', 'requirements.txt', 'default_config.yml')) {
+foreach ($f in @('initialize.py', 'server_fastapi.py', 'requirements-infer.txt', 'default_config.yml')) {
     if (-not (Test-Path -LiteralPath (Join-Path $sbv2 $f))) {
         throw "Not a Style-Bert-VITS2 folder: $f is missing in $sbv2"
     }
@@ -34,13 +34,23 @@ if (-not (Test-Path -LiteralPath $py)) {
 
 Push-Location -LiteralPath $sbv2
 try {
-    $req = Join-Path $sbv2 'requirements.txt'
-    Write-Host "[sbv2] installing requirements (this can take a while)"
-    Invoke-Checked "pip install -r requirements.txt" { & "$py" -m pip install -r "$req" }
+    Invoke-Checked "pip upgrade" { & "$py" -m pip install --upgrade pip }
 
-    # Upstream pins torch<2.4, which has no kernels for RTX 50-series. Replace with a CUDA 12.8 build.
+    # Upstream pins torch<2.4, which has no kernels for RTX 50-series. Install a CUDA 12.8 build first.
     Write-Host "[sbv2] installing CUDA 12.8 torch (several GB)"
-    Invoke-Checked "pip install torch (cu128)" { & "$py" -m pip install --upgrade torch torchaudio --index-url https://download.pytorch.org/whl/cu128 }
+    Invoke-Checked "pip install torch (cu128)" { & "$py" -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128 }
+
+    # requirements-infer.txt (no training-only deps such as faster-whisper/av), minus the torch pins.
+    $req = Join-Path $sbv2 'requirements-infer.txt'
+    $filtered = Join-Path $env:TEMP 'sbv2-requirements-infer-filtered.txt'
+    try {
+        $keep = [System.IO.File]::ReadAllLines($req) | Where-Object { $_ -notmatch '^\s*(torch|torchaudio)\b' }
+        [System.IO.File]::WriteAllLines($filtered, [string[]]$keep, (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host "[sbv2] installing requirements-infer.txt (this can take a while)"
+        Invoke-Checked "pip install -r requirements-infer.txt" { & "$py" -m pip install -r "$filtered" }
+    } finally {
+        Remove-Item -LiteralPath $filtered -Force -ErrorAction SilentlyContinue
+    }
     & "$py" -c "import torch,sys; sys.exit(0 if torch.cuda.is_available() else 1)"
     if ($LASTEXITCODE -ne 0) {
         Write-Host "WARNING: torch cannot use CUDA in the SBV2 venv. Update the NVIDIA driver (CUDA 12.8 capable). Continuing; SBV2 will run on CPU."
