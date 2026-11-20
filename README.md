@@ -58,20 +58,31 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup.ps1
 
 Style-Bert-VITS2 は **AGPL-3.0** のため、このリポジトリには同梱せず、別途インストールします。
 
-1. <https://github.com/litagin02/Style-Bert-VITS2> の手順に従ってインストールします (別のフォルダに置いてください)。
-2. サンプルモデル `jvnv-F1-jp` を取得します (`jvnv-F1-jp` はサンプルにすぎません。使うモデルは SBV2 の `model_assets` 以下のフォルダ名です)。Style-Bert-VITS2 のフォルダで初期化スクリプトを実行すると、JVNV のサンプルモデルがダウンロードされます。
+Style-Bert-VITS2 は Python **3.10** が必要です (このリポジトリの 3.11 とは別に入れてください)。モデルや PyTorch で数 GB をダウンロードします。このリポジトリのフォルダの**中には置かないでください**。
+
+1. 別のフォルダに本体を取得します。
 
    ```powershell
-   python initialize.py --only_infer
+   git clone https://github.com/litagin02/Style-Bert-VITS2.git D:\Style-Bert-VITS2
    ```
 
-3. API サーバーをポート **5002** で起動します。Style-Bert-VITS2 の `config.yml` の `server.port` を `5002` にして、次を実行します。
+2. セットアップスクリプトを実行します。専用の `venv` の作成、依存パッケージと CUDA 12.8 版 PyTorch (RTX 50 シリーズ対応) のインストール、サンプルモデル `jvnv-F1-jp` の取得、`config.yml` のポートを **5002** に設定するところまで自動で行います (ポートは Style-Bert-VITS2 の `config.yml` の `server.port` で決まります。別のポートにしたいときは `-Port` を付けます)。
 
    ```powershell
-   python server_fastapi.py
+   powershell -ExecutionPolicy Bypass -File scripts\setup-sbv2.ps1 -Path D:\Style-Bert-VITS2
    ```
+
+3. API サーバーを起動します。新しい窓で起動し、応答するまで待ちます。
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\start-sbv2.ps1 -Path D:\Style-Bert-VITS2
+   ```
+
+   手動で起動するときは、スクリプトの最後に表示されるコマンド (`cd "D:\Style-Bert-VITS2"; .\venv\Scripts\python server_fastapi.py`) を使います。
 
 4. `http://127.0.0.1:5002` が応答していれば準備完了です。`start.ps1` は 5002 が応答しないと「Style-Bert-VITS2 を起動してください」の趣旨のエラーで止まります。
+
+`jvnv-F1-jp` はサンプルにすぎません。使うモデルは SBV2 の `model_assets` 以下のフォルダ名です。
 
 `character.yaml` の `voice.model` は、Style-Bert-VITS2 の `model_assets` 以下にあるフォルダ名と**完全に一致**させてください。別のモデルを使うときもそのフォルダ名を書きます。
 

@@ -1,0 +1,82 @@
+# Prepare an upstream Style-Bert-VITS2 checkout: venv, requirements, CUDA torch, models, config port.
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-sbv2.ps1 -Path D:\Style-Bert-VITS2 [-Port 5002]
+param(
+    [Parameter(Mandatory = $true)][string]$Path,
+    [int]$Port = 5002
+)
+$ErrorActionPreference = 'Stop'
+
+function Invoke-Checked([string]$what, [scriptblock]$cmd) {
+    & $cmd
+    if ($LASTEXITCODE -ne 0) { throw "FAILED: $what (exit code $LASTEXITCODE)" }
+}
+
+if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
+    throw "Folder not found: $Path . Clone Style-Bert-VITS2 there first."
+}
+$sbv2 = (Resolve-Path -LiteralPath $Path).Path
+foreach ($f in @('initialize.py', 'server_fastapi.py', 'requirements.txt', 'default_config.yml')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $sbv2 $f))) {
+        throw "Not a Style-Bert-VITS2 folder: $f is missing in $sbv2"
+    }
+}
+
+$venv = Join-Path $sbv2 'venv'
+$py = Join-Path $venv 'Scripts\python.exe'
+if (-not (Test-Path -LiteralPath $py)) {
+    & py -3.10 --version 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "Python 3.10 (py -3.10) was not found. Install Python 3.10 from https://www.python.org/ and re-run."
+    }
+    Write-Host "[sbv2] creating venv (Python 3.10)"
+    Invoke-Checked "py -3.10 -m venv" { py -3.10 -m venv "$venv" }
+}
+
+Push-Location -LiteralPath $sbv2
+try {
+    $req = Join-Path $sbv2 'requirements.txt'
+    Write-Host "[sbv2] installing requirements (this can take a while)"
+    Invoke-Checked "pip install -r requirements.txt" { & "$py" -m pip install -r "$req" }
+
+    # Upstream pins torch<2.4, which has no kernels for RTX 50-series. Replace with a CUDA 12.8 build.
+    Write-Host "[sbv2] installing CUDA 12.8 torch (several GB)"
+    Invoke-Checked "pip install torch (cu128)" { & "$py" -m pip install --upgrade torch torchaudio --index-url https://download.pytorch.org/whl/cu128 }
+    & "$py" -c "import torch,sys; sys.exit(0 if torch.cuda.is_available() else 1)"
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "WARNING: torch cannot use CUDA in the SBV2 venv. Update the NVIDIA driver (CUDA 12.8 capable). Continuing; SBV2 will run on CPU."
+    }
+
+    Write-Host "[sbv2] downloading models (initialize.py --only_infer)"
+    Invoke-Checked "initialize.py --only_infer" { & "$py" initialize.py --only_infer }
+} finally {
+    Pop-Location
+}
+
+# Set server.port in config.yml with a line edit (keeps comments).
+$cfg = Join-Path $sbv2 'config.yml'
+if (-not (Test-Path -LiteralPath $cfg)) {
+    Copy-Item -LiteralPath (Join-Path $sbv2 'default_config.yml') -Destination $cfg
+}
+$lines = [System.IO.File]::ReadAllLines($cfg)
+$inServer = $false
+$done = $false
+for ($i = 0; $i -lt $lines.Length; $i++) {
+    $l = $lines[$i]
+    if ($l -match '^server:') { $inServer = $true; continue }
+    if ($inServer -and $l -match '^\S' -and $l -notmatch '^#') { break }
+    if ($inServer -and $l -match '^\s+port:\s*\d+') {
+        $lines[$i] = $l -replace '(port:\s*)\d+', ('${1}' + $Port)
+        $done = $true
+        break
+    }
+}
+if (-not $done) { throw "Could not find 'port:' under 'server:' in $cfg . Edit it by hand." }
+[System.IO.File]::WriteAllLines($cfg, $lines, (New-Object System.Text.UTF8Encoding($false)))
+$check = (Get-Content -LiteralPath $cfg -Encoding UTF8) -join "`n"
+if ($check -notmatch "(?ms)^server:.*?^\s+port:\s*$Port\b") { throw "Verification failed: port $Port not found in $cfg" }
+Write-Host "[sbv2] config.yml server.port = $Port"
+
+Write-Host ""
+Write-Host "Setup finished. Start Style-Bert-VITS2 with:"
+Write-Host "  cd `"$sbv2`"; .\venv\Scripts\python server_fastapi.py"
+Write-Host "It listens on 127.0.0.1:$Port"
