@@ -44,7 +44,12 @@ try {
     $req = Join-Path $sbv2 'requirements-infer.txt'
     $filtered = Join-Path $env:TEMP 'sbv2-requirements-infer-filtered.txt'
     try {
-        $keep = [System.IO.File]::ReadAllLines($req) | Where-Object { $_ -notmatch '^\s*(torch|torchaudio)\b' }
+        # transformers 5.x loads the Japanese DeBERTa as float16 and /voice fails with a Half/float mismatch, so cap at <5.
+        $keep = [System.IO.File]::ReadAllLines($req) | Where-Object { $_ -notmatch '^\s*(torch|torchaudio)\b' } | ForEach-Object {
+            if ($_ -match '^\s*transformers\s*$') { 'transformers<5' }
+            elseif ($_ -match '^\s*transformers\s*[<>=!~]' -and $_ -notmatch '<') { $_.TrimEnd() + ',<5' }
+            else { $_ }
+        }
         [System.IO.File]::WriteAllLines($filtered, [string[]]$keep, (New-Object System.Text.UTF8Encoding($false)))
         Write-Host "[sbv2] installing requirements-infer.txt (this can take a while)"
         Invoke-Checked "pip install -r requirements-infer.txt" { & "$py" -m pip install -r "$filtered" }
