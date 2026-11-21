@@ -91,7 +91,14 @@ $check = (Get-Content -LiteralPath $cfg -Encoding UTF8) -join "`n"
 if ($check -notmatch "(?ms)^server:.*?^\s+port:\s*$Port\b") { throw "Verification failed: port $Port not found in $cfg" }
 Write-Host "[sbv2] config.yml server.port = $Port"
 
+# Record the folder in .env so start.bat can start Style-Bert-VITS2 too.
+$root = Split-Path -Parent $PSScriptRoot
+$envFile = Join-Path $root '.env'
+if (-not (Test-Path -LiteralPath $envFile)) { Copy-Item -LiteralPath (Join-Path $root '.env.example') -Destination $envFile }
+$envLines = @([System.IO.File]::ReadAllLines($envFile) | Where-Object { $_ -notmatch '^\s*STYLE_BERT_VITS2_PATH\s*=' })
+$envLines += "STYLE_BERT_VITS2_PATH=$sbv2"
+[System.IO.File]::WriteAllLines($envFile, [string[]]$envLines, (New-Object System.Text.UTF8Encoding($false)))
+Write-Host "[sbv2] .env STYLE_BERT_VITS2_PATH = $sbv2"
+
 Write-Host ""
-Write-Host "Setup finished. Start Style-Bert-VITS2 with:"
-Write-Host "  cd `"$sbv2`"; .\venv\Scripts\python server_fastapi.py"
-Write-Host "It listens on 127.0.0.1:$Port"
+Write-Host "Setup finished. scripts\start.bat now starts Style-Bert-VITS2 as well (127.0.0.1:$Port)."

@@ -56,7 +56,7 @@ scripts\setup.bat
 
 `.env` を開き、使うプロバイダーのキーを書きます (後述の表を参照)。1 つ以上必要です。`.env` は Git に入れないでください (`.gitignore` 済み)。
 
-### 3. Style-Bert-VITS2 をインストールして起動
+### 3. Style-Bert-VITS2 をインストール
 
 Style-Bert-VITS2 は **AGPL-3.0** のため、このリポジトリには同梱せず、別途インストールします。
 
@@ -74,15 +74,11 @@ Style-Bert-VITS2 は Python **3.10** が必要です (このリポジトリの 3
    scripts\setup-sbv2.bat D:\Style-Bert-VITS2
    ```
 
-3. API サーバーを起動します。新しい窓で起動し、応答するまで待ちます。
+   最後に、このフォルダの場所を `.env` の `STYLE_BERT_VITS2_PATH` に書き込みます。
 
-   ```bat
-   scripts\start-sbv2.bat D:\Style-Bert-VITS2
-   ```
+3. これで準備完了です。Style-Bert-VITS2 は「配信の始め方」の `start.bat` が一緒に起動します (応答するまで最大 300 秒待ちます)。止めるときも `stop.bat` で一緒に止まります。
 
-   手動で起動するときは、スクリプトの最後に表示されるコマンド (`cd "D:\Style-Bert-VITS2"; .\venv\Scripts\python server_fastapi.py`) を使います。
-
-4. `http://127.0.0.1:5000` が応答していれば準備完了です。`start.bat` は 5000 が応答しないと「Style-Bert-VITS2 を起動してください」の趣旨のエラーで止まります。
+   すでに自分で Style-Bert-VITS2 を 5000 番で動かしている場合は、`start.bat` はそれをそのまま使い、新しく起動しません。Style-Bert-VITS2 だけを単独で起動したいときは `scripts\start-sbv2.bat D:\Style-Bert-VITS2` を使います。
 
 `jvnv-F1-jp` はサンプルにすぎません。使うモデルは SBV2 の `model_assets` 以下のフォルダ名です。
 
@@ -156,7 +152,7 @@ rem 別のキャラ / 別の GPU を使う
 scripts\start.bat -Character characters\mychar\character.yaml -Gpu 1
 ```
 
-`start.bat` は brain、SBV2 ブリッジ、face-react、chat-reader (`-Video` 指定時のみ)、frontend の順に起動し、それぞれが応答するまで最大 120 秒待ちます。失敗するとログの場所を表示して、起動済みのものを止めます。ログと PID は `logs/` に出ます。
+`start.bat` は Style-Bert-VITS2 (まだ動いていなければ)、brain、SBV2 ブリッジ、face-react、chat-reader (`-Video` 指定時のみ)、frontend の順に起動し、それぞれが応答するまで最大 120 秒待ちます。失敗するとログの場所を表示して、起動済みのものを止めます。ログと PID は `logs/` に出ます。
 
 `-Video` を使うには `.env` に `YOUTUBE_API_KEY` (YouTube Data API v3) が必要です。キーは Google Cloud Console でプロジェクトを作り、「API とサービス」で YouTube Data API v3 を有効にして、「認証情報」から API キーを作成します。
 

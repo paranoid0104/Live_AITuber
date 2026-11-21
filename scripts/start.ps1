@@ -1,4 +1,4 @@
-# Start brain -> SBV2 bridge -> face-react -> chat-reader (optional) -> frontend.
+# Start Style-Bert-VITS2 (unless already running) -> brain -> SBV2 bridge -> face-react -> chat-reader (optional) -> frontend.
 # Usage: scripts\start.ps1 [-Character <character.yaml>] [-Video <id or url>] [-Gpu 0] [-WaitSec 120]
 param(
     [string]$Character = '',
@@ -57,7 +57,7 @@ function Fail([string]$msg) {
     exit 1
 }
 
-function Start-Part([string]$name, [string]$exe, [string]$argLine, [string]$workDir, [scriptblock]$ready) {
+function Start-Part([string]$name, [string]$exe, [string]$argLine, [string]$workDir, [scriptblock]$ready, [int]$wait = $WaitSec) {
     $out = Join-Path $logs ($name + '.log')
     $err = Join-Path $logs ($name + '.err.log')
     Write-Host "Starting $name ..."
@@ -67,13 +67,13 @@ function Start-Part([string]$name, [string]$exe, [string]$argLine, [string]$work
     $startedAt = ''
     try { $startedAt = $p.StartTime.ToString('o') } catch { Fail "$name exited right after start. See $out and $err" }
     Set-Content -LiteralPath (Join-Path $logs ($name + '.pid')) -Value @($p.Id, $startedAt)
-    $deadline = (Get-Date).AddSeconds($WaitSec)
+    $deadline = (Get-Date).AddSeconds($wait)
     while ((Get-Date) -lt $deadline) {
         if ($p.HasExited) { Fail "$name exited early. See $out and $err" }
         if (& $ready) { Write-Host "  $name is up (PID $($p.Id))"; return }
         Start-Sleep -Seconds 1
     }
-    Fail "$name did not become ready within $WaitSec s. See $out and $err"
+    Fail "$name did not become ready within $wait s. See $out and $err"
 }
 
 # --- preflight ---------------------------------------------------------
@@ -100,7 +100,15 @@ $Character = (Resolve-Path -LiteralPath $Character).Path
 foreach ($port in 8765, 7861, 5003, 5173) {
     if (Test-Port $port) { Fail "port $port is already in use. Stop the other process (or run scripts\stop.bat)." }
 }
-if (-not (Test-Port 5000)) { Fail "Style-Bert-VITS2 is not answering on 127.0.0.1:5000. Start Style-Bert-VITS2 first (see README)." }
+# Style-Bert-VITS2: reuse one already answering on 5000, otherwise start it from STYLE_BERT_VITS2_PATH (.env).
+$sbv2Py = ''
+if (-not (Test-Port 5000)) {
+    $sbv2Dir = $envVars['STYLE_BERT_VITS2_PATH']
+    if (-not $sbv2Dir) { Fail "Style-Bert-VITS2 is not answering on 127.0.0.1:5000 and STYLE_BERT_VITS2_PATH is not set in .env. Run scripts\setup-sbv2.bat (see README)." }
+    if (-not [System.IO.Path]::IsPathRooted($sbv2Dir)) { $sbv2Dir = Join-Path $root $sbv2Dir }
+    $sbv2Py = Join-Path $sbv2Dir 'venv\Scripts\python.exe'
+    if (-not (Test-Path -LiteralPath $sbv2Py)) { Fail "Style-Bert-VITS2 venv not found: $sbv2Py. Run scripts\setup-sbv2.bat $sbv2Dir" }
+}
 
 $brainPy = Join-Path $root 'brain\.venv\Scripts\python.exe'
 $facePy = Join-Path $root 'face-react\.venv\Scripts\python.exe'
@@ -124,6 +132,12 @@ $env:BRAIN_URL = 'http://127.0.0.1:8765'
 $env:BRAIN_EMOTION_URL = 'http://127.0.0.1:8765/api/emotion'
 
 # --- start in order ----------------------------------------------------
+if ($sbv2Py) {
+    # Loading the BERT and voice models can take longer than the other parts.
+    Start-Part 'style-bert-vits2' $sbv2Py 'server_fastapi.py' $sbv2Dir `
+        { Test-Http 'http://127.0.0.1:5000/models/info' } ([Math]::Max($WaitSec, 300))
+}
+
 Start-Part 'brain' $brainPy ("-m brain --character " + (Q $Character) + " --port 8765") $root `
     { Test-Http 'http://127.0.0.1:8765/api/health' }
 
