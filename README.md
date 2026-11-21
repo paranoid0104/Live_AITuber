@@ -17,7 +17,7 @@
 ブラウザ / OBS (:5173, frontend)
   -> face-react (:7861)  顔・口パク・音声
       -> brain (:8765)   人格・返答・感情 -> LLM プロバイダー (外部 API)
-      -> SBV2 ブリッジ (:5003) -> Style-Bert-VITS2 (:5002)
+      -> SBV2 ブリッジ (:5003) -> Style-Bert-VITS2 (:5000)
 chat-reader               YouTube のコメントを読む (任意)
 ```
 
@@ -66,7 +66,7 @@ Style-Bert-VITS2 は Python **3.10** が必要です (このリポジトリの 3
    git clone https://github.com/litagin02/Style-Bert-VITS2.git D:\Style-Bert-VITS2
    ```
 
-2. セットアップスクリプトを実行します。専用の `venv` の作成、依存パッケージと CUDA 12.8 版 PyTorch (RTX 50 シリーズ対応) のインストール、サンプルモデル `jvnv-F1-jp` の取得、`config.yml` のポートを **5002** に設定するところまで自動で行います (ポートは Style-Bert-VITS2 の `config.yml` の `server.port` で決まります。別のポートにしたいときは `-Port` を付けます)。
+2. セットアップスクリプトを実行します。専用の `venv` の作成、依存パッケージと CUDA 12.8 版 PyTorch (RTX 50 シリーズ対応) のインストール、サンプルモデル `jvnv-F1-jp` の取得、`config.yml` のポートを Style-Bert-VITS2 の既定と同じ **5000** にするところまで自動で行います (ポートは Style-Bert-VITS2 の `config.yml` の `server.port` で決まります。変えた場合は `start.ps1` から繋がりません)。
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\setup-sbv2.ps1 -Path D:\Style-Bert-VITS2
@@ -80,7 +80,7 @@ Style-Bert-VITS2 は Python **3.10** が必要です (このリポジトリの 3
 
    手動で起動するときは、スクリプトの最後に表示されるコマンド (`cd "D:\Style-Bert-VITS2"; .\venv\Scripts\python server_fastapi.py`) を使います。
 
-4. `http://127.0.0.1:5002` が応答していれば準備完了です。`start.ps1` は 5002 が応答しないと「Style-Bert-VITS2 を起動してください」の趣旨のエラーで止まります。
+4. `http://127.0.0.1:5000` が応答していれば準備完了です。`start.ps1` は 5000 が応答しないと「Style-Bert-VITS2 を起動してください」の趣旨のエラーで止まります。
 
 `jvnv-F1-jp` はサンプルにすぎません。使うモデルは SBV2 の `model_assets` 以下のフォルダ名です。
 

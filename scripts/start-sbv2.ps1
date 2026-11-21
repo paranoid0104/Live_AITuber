@@ -2,7 +2,7 @@
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start-sbv2.ps1 -Path D:\Style-Bert-VITS2
 param(
     [Parameter(Mandatory = $true)][string]$Path,
-    [int]$Port = 5002
+    [int]$Port = 5000
 )
 $ErrorActionPreference = 'Stop'
 $sbv2 = (Resolve-Path -LiteralPath $Path).Path

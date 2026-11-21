@@ -1,8 +1,8 @@
 # Prepare an upstream Style-Bert-VITS2 checkout: venv, requirements, CUDA torch, models, config port.
-# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-sbv2.ps1 -Path D:\Style-Bert-VITS2 [-Port 5002]
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-sbv2.ps1 -Path D:\Style-Bert-VITS2 [-Port 5000]
 param(
     [Parameter(Mandatory = $true)][string]$Path,
-    [int]$Port = 5002
+    [int]$Port = 5000
 )
 $ErrorActionPreference = 'Stop'
 

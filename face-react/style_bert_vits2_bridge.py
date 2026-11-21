@@ -8,7 +8,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
-STYLE_BERT_URL = os.environ.get("STYLE_BERT_VITS2_URL", "http://127.0.0.1:5002").rstrip("/")
+STYLE_BERT_URL = os.environ.get("STYLE_BERT_VITS2_URL", "http://127.0.0.1:5000").rstrip("/")
 BRIDGE_HOST = os.environ.get("STYLE_BERT_BRIDGE_HOST", "127.0.0.1")
 BRIDGE_PORT = int(os.environ.get("STYLE_BERT_BRIDGE_PORT", "5003"))
 # No default: the model comes from the character (voice.model in character.yaml).

@@ -100,7 +100,7 @@ $Character = (Resolve-Path -LiteralPath $Character).Path
 foreach ($port in 8765, 7861, 5003, 5173) {
     if (Test-Port $port) { Fail "port $port is already in use. Stop the other process (or run scripts\stop.ps1)." }
 }
-if (-not (Test-Port 5002)) { Fail "Style-Bert-VITS2 is not answering on 127.0.0.1:5002. Start Style-Bert-VITS2 first (see README)." }
+if (-not (Test-Port 5000)) { Fail "Style-Bert-VITS2 is not answering on 127.0.0.1:5000. Start Style-Bert-VITS2 first (see README)." }
 
 $brainPy = Join-Path $root 'brain\.venv\Scripts\python.exe'
 $facePy = Join-Path $root 'face-react\.venv\Scripts\python.exe'
@@ -119,7 +119,7 @@ $env:PYTHONUTF8 = '1'
 $env:PYTHONUNBUFFERED = '1'
 $env:STYLE_BERT_MODEL_NAME = [string]$voiceInfo[0]
 $env:STYLE_BERT_SPEAKER_ID = [string]$voiceInfo[1]
-$env:STYLE_BERT_VITS2_URL = 'http://127.0.0.1:5002'
+$env:STYLE_BERT_VITS2_URL = 'http://127.0.0.1:5000'
 $env:BRAIN_URL = 'http://127.0.0.1:8765'
 $env:BRAIN_EMOTION_URL = 'http://127.0.0.1:8765/api/emotion'
 
