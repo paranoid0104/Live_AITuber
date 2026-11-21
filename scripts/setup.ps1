@@ -45,4 +45,4 @@ if (-not (Test-Path -LiteralPath $envFile)) {
 } else {
     Write-Host ".env already exists; left unchanged."
 }
-Write-Host "Setup finished. Next: install and start Style-Bert-VITS2 (see README), then scripts\start.ps1"
+Write-Host "Setup finished. Next: install and start Style-Bert-VITS2 (see README), then scripts\start.bat"

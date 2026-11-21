@@ -82,7 +82,7 @@ foreach ($f in Get-ChildItem -LiteralPath $logs -Filter '*.pid' -ErrorAction Sil
     if (-not (Test-PidFile $f.FullName)) { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue }
 }
 $envFile = Join-Path $root '.env'
-if (-not (Test-Path -LiteralPath $envFile)) { Fail ".env not found. Run scripts\setup.ps1 and set an API key." }
+if (-not (Test-Path -LiteralPath $envFile)) { Fail ".env not found. Run scripts\setup.bat and set an API key." }
 $envVars = @{}
 foreach ($line in Get-Content -LiteralPath $envFile -Encoding UTF8) {
     if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$') {
@@ -98,14 +98,14 @@ if (-not (Test-Path -LiteralPath $Character)) { Fail "character file not found: 
 $Character = (Resolve-Path -LiteralPath $Character).Path
 
 foreach ($port in 8765, 7861, 5003, 5173) {
-    if (Test-Port $port) { Fail "port $port is already in use. Stop the other process (or run scripts\stop.ps1)." }
+    if (Test-Port $port) { Fail "port $port is already in use. Stop the other process (or run scripts\stop.bat)." }
 }
 if (-not (Test-Port 5000)) { Fail "Style-Bert-VITS2 is not answering on 127.0.0.1:5000. Start Style-Bert-VITS2 first (see README)." }
 
 $brainPy = Join-Path $root 'brain\.venv\Scripts\python.exe'
 $facePy = Join-Path $root 'face-react\.venv\Scripts\python.exe'
 $readerPy = Join-Path $root 'chat-reader\.venv\Scripts\python.exe'
-foreach ($p in @($brainPy, $facePy)) { if (-not (Test-Path -LiteralPath $p)) { Fail "venv missing: $p. Run scripts\setup.ps1" } }
+foreach ($p in @($brainPy, $facePy)) { if (-not (Test-Path -LiteralPath $p)) { Fail "venv missing: $p. Run scripts\setup.bat" } }
 
 # voice.model / voice.speaker_id from character.yaml (parsed by PyYAML in the brain venv)
 $pyCode = "import sys,yaml; d=yaml.safe_load(open(sys.argv[1],encoding='utf-8')); v=d.get('voice') or {}; print(v.get('model','')); print(v.get('speaker_id',0))"
@@ -135,7 +135,7 @@ Start-Part 'face-react' $facePy ("chatbot_api.py --character " + (Q $Character) 
     { Test-Http 'http://127.0.0.1:7861/health' }
 
 if ($Video) {
-    if (-not (Test-Path -LiteralPath $readerPy)) { Fail "venv missing: $readerPy. Run scripts\setup.ps1" }
+    if (-not (Test-Path -LiteralPath $readerPy)) { Fail "venv missing: $readerPy. Run scripts\setup.bat" }
     if (-not $envVars.ContainsKey('YOUTUBE_API_KEY')) { Fail "YOUTUBE_API_KEY is not set in .env (needed for -Video)." }
     $readerDir = Join-Path $root 'chat-reader'
     Start-Part 'chat-reader' $readerPy ("youtube_chat_reader.py " + (Q $Video)) $readerDir `
@@ -147,4 +147,4 @@ Start-Part 'frontend' 'cmd.exe' '/c npm run dev -- --host 127.0.0.1' (Join-Path 
 
 Write-Host ""
 Write-Host "All started. Open http://127.0.0.1:5173 (OBS browser source: same URL)."
-Write-Host "Logs: $logs   Stop with scripts\stop.ps1"
+Write-Host "Logs: $logs   Stop with scripts\stop.bat"

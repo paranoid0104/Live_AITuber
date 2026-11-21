@@ -1,5 +1,5 @@
 # AdvancedLivePortrait
-# torch / torchvision (CUDA 12.8 build) are installed by scripts/setup.ps1 before this file.
+# torch / torchvision (CUDA 12.8 build) are installed by scripts/setup.bat before this file.
 
 numpy>=1.26.4
 opencv-python-headless

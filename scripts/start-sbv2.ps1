@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $sbv2 = (Resolve-Path -LiteralPath $Path).Path
 $py = Join-Path $sbv2 'venv\Scripts\python.exe'
-if (-not (Test-Path -LiteralPath $py)) { throw "venv not found. Run scripts\setup-sbv2.ps1 first." }
+if (-not (Test-Path -LiteralPath $py)) { throw "venv not found. Run scripts\setup-sbv2.bat first." }
 
 Start-Process -FilePath $py -ArgumentList 'server_fastapi.py' -WorkingDirectory $sbv2
 $url = "http://127.0.0.1:$Port/models/info"

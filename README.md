@@ -26,7 +26,7 @@ chat-reader               YouTube のコメントを読む (任意)
 ## 動作環境
 
 - Windows 11
-- NVIDIA GPU 1 枚 (顔の生成と音声合成に使用)。`scripts/setup.ps1` が PyTorch の CUDA 12.8 ビルド (`cu128`) を入れ (`face-react/requirements.txt` には含まれません)、RTX 20 / 30 / 40 / 50 シリーズに対応します。NVIDIA ドライバーを最新にしてください
+- NVIDIA GPU 1 枚 (顔の生成と音声合成に使用)。`scripts/setup.bat` が PyTorch の CUDA 12.8 ビルド (`cu128`) を入れ (`face-react/requirements.txt` には含まれません)、RTX 20 / 30 / 40 / 50 シリーズに対応します。NVIDIA ドライバーを最新にしてください
 - 必要 VRAM: 合計 約 4.5GB (実測: 顔 Face-react 約 2.6GB + 声 Style-Bert-VITS2 約 1.8GB)。8GB 以上の GPU を推奨
 - Python 3.11 (python.org のインストーラー版。`py -3.11` で起動できること)、Node.js 22 以上、Git
 - Style-Bert-VITS2 (別途インストール。後述)
@@ -36,19 +36,21 @@ chat-reader               YouTube のコメントを読む (任意)
 
 ### 1. このリポジトリを取得して setup を実行
 
-```powershell
+```bat
 git clone <このリポジトリの URL>
 cd <クローンしたフォルダ>
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup.ps1
+scripts\setup.bat
 ```
 
-`setup.ps1` は次を行います。インストール先のパスに空白や日本語があっても動きます。
+スクリプトはすべて `scripts\` にある `.bat` で動きます (中身は同名の `.ps1` を呼ぶだけです)。引数が要らないものはエクスプローラーからダブルクリックでも起動でき、終わると窓が「続行するには何かキーを押してください」で止まるので結果を読めます。
+
+`setup.bat` は次を行います。インストール先のパスに空白や日本語があっても動きます。
 
 - `brain` / `face-react` / `chat-reader` の `.venv` を Python 3.11 で作り、`requirements.txt` を入れる (PyTorch を含むため数 GB・数十分かかることがあります)
 - `frontend` で `npm ci`
 - `.env` が無ければ `.env.example` をコピー
 
-重みファイルは `setup` では取得しません。**初回の起動時に Hugging Face から LivePortrait の重み (約 0.5 GB) を `face-react/models` へ自動ダウンロード**します。そのため初回の `start.ps1` は既定の待ち時間 (120 秒) を超えることがあります。その場合は `-WaitSec 600` を付けて実行し、失敗したときは `logs\face-react.err.log` (他の部品は `logs\brain.err.log` など) を確認してください。
+重みファイルは `setup` では取得しません。**初回の起動時に Hugging Face から LivePortrait の重み (約 0.5 GB) を `face-react/models` へ自動ダウンロード**します。そのため初回の `start.bat` は既定の待ち時間 (120 秒) を超えることがあります。その場合は `-WaitSec 600` を付けて実行し、失敗したときは `logs\face-react.err.log` (他の部品は `logs\brain.err.log` など) を確認してください。
 
 ### 2. API キーを設定
 
@@ -62,31 +64,31 @@ Style-Bert-VITS2 は Python **3.10** が必要です (このリポジトリの 3
 
 1. 別のフォルダに本体を取得します。
 
-   ```powershell
+   ```bat
    git clone https://github.com/litagin02/Style-Bert-VITS2.git D:\Style-Bert-VITS2
    ```
 
-2. セットアップスクリプトを実行します。専用の `venv` の作成、依存パッケージと CUDA 12.8 版 PyTorch (RTX 50 シリーズ対応) のインストール、サンプルモデル `jvnv-F1-jp` の取得、`config.yml` のポートを Style-Bert-VITS2 の既定と同じ **5000** にするところまで自動で行います (ポートは Style-Bert-VITS2 の `config.yml` の `server.port` で決まります。変えた場合は `start.ps1` から繋がりません)。
+2. セットアップスクリプトを実行します。専用の `venv` の作成、依存パッケージと CUDA 12.8 版 PyTorch (RTX 50 シリーズ対応) のインストール、サンプルモデル `jvnv-F1-jp` の取得、`config.yml` のポートを Style-Bert-VITS2 の既定と同じ **5000** にするところまで自動で行います (ポートは Style-Bert-VITS2 の `config.yml` の `server.port` で決まります。変えた場合は `start.bat` から繋がりません)。
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\setup-sbv2.ps1 -Path D:\Style-Bert-VITS2
+   ```bat
+   scripts\setup-sbv2.bat D:\Style-Bert-VITS2
    ```
 
 3. API サーバーを起動します。新しい窓で起動し、応答するまで待ちます。
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\start-sbv2.ps1 -Path D:\Style-Bert-VITS2
+   ```bat
+   scripts\start-sbv2.bat D:\Style-Bert-VITS2
    ```
 
    手動で起動するときは、スクリプトの最後に表示されるコマンド (`cd "D:\Style-Bert-VITS2"; .\venv\Scripts\python server_fastapi.py`) を使います。
 
-4. `http://127.0.0.1:5000` が応答していれば準備完了です。`start.ps1` は 5000 が応答しないと「Style-Bert-VITS2 を起動してください」の趣旨のエラーで止まります。
+4. `http://127.0.0.1:5000` が応答していれば準備完了です。`start.bat` は 5000 が応答しないと「Style-Bert-VITS2 を起動してください」の趣旨のエラーで止まります。
 
 `jvnv-F1-jp` はサンプルにすぎません。使うモデルは SBV2 の `model_assets` 以下のフォルダ名です。
 
 `character.yaml` の `voice.model` は、Style-Bert-VITS2 の `model_assets` 以下にあるフォルダ名と**完全に一致**させてください。別のモデルを使うときもそのフォルダ名を書きます。
 
-GPU が 1 枚のときは `start.ps1 -Gpu 0` (既定) のままで構いません。Style-Bert-VITS2 は自分で使う GPU を選びます。
+GPU が 1 枚のときは `start.bat -Gpu 0` (既定) のままで構いません。Style-Bert-VITS2 は自分で使う GPU を選びます。
 
 ## キャラクターの作り方
 
@@ -94,7 +96,7 @@ GPU が 1 枚のときは `start.ps1 -Gpu 0` (既定) のままで構いませ�
 
 **(a) ルートの `character.yaml` を直接編集する**: `characters/sample/face.png` と `characters/sample/persona.md` を自分の画像・人格に差し替えるか、パスを書き換えます。
 
-**(b) `characters/sample` をコピーする** (おすすめ): `characters/<名前>` にコピーし、コピーした `character.yaml` の中では `image: face.png` / `persona: persona.md` のようにフォルダ内の相対パスを書きます。起動は `start.ps1 -Character characters\<名前>\character.yaml` です。
+**(b) `characters/sample` をコピーする** (おすすめ): `characters/<名前>` にコピーし、コピーした `character.yaml` の中では `image: face.png` / `persona: persona.md` のようにフォルダ内の相対パスを書きます。起動は `start.bat -Character characters\<名前>\character.yaml` です。
 
 (a) の場合のルート `character.yaml` の例:
 
@@ -143,25 +145,25 @@ voice:
 
 ## 配信の始め方
 
-```powershell
-# コメント読み取りなし (ローカルで話しかける・動作確認)
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start.ps1
+```bat
+rem コメント読み取りなし (ローカルで話しかける・動作確認)
+scripts\start.bat
 
-# YouTube ライブのコメントを読む (動画 ID または URL)
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start.ps1 -Video <動画ID>
+rem YouTube ライブのコメントを読む (動画 ID または URL)
+scripts\start.bat -Video 動画ID
 
-# 別のキャラ / 別の GPU を使う
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start.ps1 -Character characters\mychar\character.yaml -Gpu 1
+rem 別のキャラ / 別の GPU を使う
+scripts\start.bat -Character characters\mychar\character.yaml -Gpu 1
 ```
 
-`start.ps1` は brain、SBV2 ブリッジ、face-react、chat-reader (`-Video` 指定時のみ)、frontend の順に起動し、それぞれが応答するまで最大 120 秒待ちます。失敗するとログの場所を表示して、起動済みのものを止めます。ログと PID は `logs/` に出ます。
+`start.bat` は brain、SBV2 ブリッジ、face-react、chat-reader (`-Video` 指定時のみ)、frontend の順に起動し、それぞれが応答するまで最大 120 秒待ちます。失敗するとログの場所を表示して、起動済みのものを止めます。ログと PID は `logs/` に出ます。
 
 `-Video` を使うには `.env` に `YOUTUBE_API_KEY` (YouTube Data API v3) が必要です。キーは Google Cloud Console でプロジェクトを作り、「API とサービス」で YouTube Data API v3 を有効にして、「認証情報」から API キーを作成します。
 
 止めるとき:
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\stop.ps1
+```bat
+scripts\stop.bat
 ```
 
 ### OBS に映す
@@ -192,7 +194,7 @@ API キーは `.env` だけに書き、Git にコミットしたりチャット�
 - チャットの文章は、選んだ LLM プロバイダーに送信されます
 - `.env` や API キーを配信画面に映さないでください
 - ポート 5173 などをインターネットに公開しないでください (このキットはローカル利用が前提です)
-- 起動しないときは `logs\*.err.log` を見て、`scripts\stop.ps1` で止めてから再実行してください
+- 起動しないときは `logs\*.err.log` を見て、`scripts\stop.bat` で止めてから再実行してください
 
 ## ライセンス
 
