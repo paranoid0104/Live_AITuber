@@ -113,6 +113,13 @@
   font-family: "Yu Gothic", "Meiryo", sans-serif;
   transform: translate(-50%, -50%) scale(var(--stage-scale));
   transform-origin: center center;
+  /* The stage is broadcast output: mouse drags must not select its text or drag its images. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.canvasStage img {
+  -webkit-user-drag: none;
 }
 
 .canvasStage.isControlOnly > :not(.controlOnlyNotice):not(.canvasUtilityButtons) {
