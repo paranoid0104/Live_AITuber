@@ -22,10 +22,20 @@ describe('normalizePortraitTransform', () => {
 describe('normalizeFrontendSettings basic fields', () => {
   it('returns exactly the display fields the settings store knows', () => {
     expect(Object.keys(normalizeFrontendSettings({})).sort()).toEqual([
-      'background', 'chroma', 'commentCardLayout', 'faceCrossfade', 'gazeMode', 'gazePointer', 'gazeRoll',
+      'autoIdleSpeech', 'background', 'chroma', 'commentCardLayout', 'faceCrossfade', 'gazeMode', 'gazePointer', 'gazeRoll',
       'liveChatLayout', 'losslessFrames', 'mirrorAvatar', 'moodText', 'speechCardLayout', 'starParticlesEnabled',
       'themeColors', 'topicText', 'voiceVolume',
     ])
+  })
+})
+
+describe('normalizeFrontendSettings autoIdleSpeech', () => {
+  it('defaults to off and clamps the silence threshold', () => {
+    expect(normalizeFrontendSettings({}).autoIdleSpeech).toEqual({ enabled: false, silenceSec: 45 })
+    expect(normalizeFrontendSettings({ autoIdleSpeech: { enabled: true, silenceSec: 999 } }).autoIdleSpeech)
+      .toEqual({ enabled: true, silenceSec: 300 })
+    expect(normalizeFrontendSettings({ autoIdleSpeech: { enabled: 'yes', silenceSec: 'x' } as never }).autoIdleSpeech)
+      .toEqual({ enabled: false, silenceSec: 45 })
   })
 })
 

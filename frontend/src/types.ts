@@ -274,7 +274,10 @@ export type FrontendSettings = {
   losslessFrames: boolean
   // 顔と体を左右反転して描画する (表示のみ。背景・字幕は反転しない、2026-09-22)。
   mirrorAvatar: boolean
+  // AUTO 独り言。Chrome と OBS など別ブラウザの画面でも同じ値になるよう共有する。
+  autoIdleSpeech: AutoIdleSpeechSettings
 }
+export type AutoIdleSpeechSettings = { enabled: boolean; silenceSec: number }
 export type ThemeColorKey = {
   [Key in keyof ThemeColors]: ThemeColors[Key] extends string ? Key : never
 }[keyof ThemeColors]

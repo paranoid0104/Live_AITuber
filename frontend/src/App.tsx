@@ -57,7 +57,7 @@ import {
   loadStoredGazeRoll, saveStoredGazeRoll, loadStoredSettingsTab, saveStoredSettingsTab,
   loadStoredSettingsPaneWidth, saveStoredSettingsPaneWidth,
   loadStoredChroma, saveStoredChroma,
-  loadStoredAutoIdleSpeech, loadStoredFaceCrossfade, saveStoredFaceCrossfade,
+  loadStoredAutoIdleSpeech, saveStoredAutoIdleSpeech, loadStoredFaceCrossfade, saveStoredFaceCrossfade,
   loadStoredVoiceVolume, saveStoredVoiceVolume,
   loadStoredLosslessFrames, saveStoredLosslessFrames,
   loadStoredMirrorAvatar, saveStoredMirrorAvatar,
@@ -365,7 +365,13 @@ function App() {
     voiceVolume,
     losslessFrames,
     mirrorAvatar,
+    autoIdleSpeech: { enabled: autoIdleSpeechEnabled, silenceSec: autoIdleSpeechSilenceSec },
   })
+  // 生成中の独り言を OFF で捨てるため、speakIdleSpeech が await の後に最新値を読む。
+  const autoIdleSpeechEnabledRef = useRef(autoIdleSpeechEnabled)
+  useEffect(() => { autoIdleSpeechEnabledRef.current = autoIdleSpeechEnabled }, [autoIdleSpeechEnabled])
+  // この画面で AUTO 独り言を最後に触った時刻。直後のポーリング結果 (PATCH 前の古い値) で戻さないため。
+  const autoIdleSpeechEditedAtRef = useRef(0)
   const backendOnlineRef = useRef(false)
   const idleStartRef = useRef(0)
   const { idleOverrideMode, idleOverrideSaving, loadIdleOverride, updateIdleOverride } = useIdleOverride({ idleStartRef, setError })
@@ -566,6 +572,7 @@ function App() {
       voiceVolume,
       losslessFrames,
       mirrorAvatar,
+      autoIdleSpeech: { enabled: autoIdleSpeechEnabled, silenceSec: autoIdleSpeechSilenceSec },
     })
     // Diff against the last-synced snapshot before overwriting the ref, so the PATCH below
     // only carries what actually changed since the last save (see createMergePatch above).
@@ -584,6 +591,7 @@ function App() {
     saveStoredVoiceVolume(settings.voiceVolume)
     saveStoredLosslessFrames(settings.losslessFrames)
     saveStoredMirrorAvatar(settings.mirrorAvatar)
+    saveStoredAutoIdleSpeech(settings.autoIdleSpeech)
     if (isCanvasWindow) return
     if (patch === undefined) return
     void requestJson<FrontendSettings>(frontendStateUrl('/frontend/settings'), {
@@ -624,6 +632,8 @@ function App() {
     voiceVolume,
     losslessFrames,
     mirrorAvatar,
+    autoIdleSpeechEnabled,
+    autoIdleSpeechSilenceSec,
     settingsSynced,
   ])
 
@@ -727,6 +737,8 @@ function App() {
       setVoiceVolume(normalized.voiceVolume)
       setLosslessFrames(normalized.losslessFrames)
       setMirrorAvatar(normalized.mirrorAvatar)
+      setAutoIdleSpeechEnabled(normalized.autoIdleSpeech.enabled)
+      setAutoIdleSpeechSilenceSec(normalized.autoIdleSpeech.silenceSec)
       setBackgroundVersion((version) => version + 1)
     }
 
@@ -741,8 +753,26 @@ function App() {
     if (!isCanvasWindow) {
       // 通常タブは起動時に1回サーバ値を正として取り込み、それまで PUT を止める (read-before-write)。
       void loadSharedSettings().finally(() => setSettingsSynced(true))
+      // AUTO 独り言だけは通常タブ同士 (Chrome と OBS など) でも揃える。どの画面も独り言を
+      // 始められるので、片方で OFF にしても他方が ON のままだと喋り続けてしまう。
+      const timer = window.setInterval(() => {
+        const startedAt = performance.now()
+        void requestJson<FrontendSettings>(frontendStateUrl('/frontend/settings'))
+          .then((raw) => {
+            if (!active || startedAt < autoIdleSpeechEditedAtRef.current + 2000) return
+            const remote = normalizeFrontendSettings(raw).autoIdleSpeech
+            const current = frontendSettingsRef.current.autoIdleSpeech
+            if (remote.enabled === current.enabled && remote.silenceSec === current.silenceSec) return
+            // ref を先に合わせて、保存 effect が同じ値を PATCH し返さないようにする。
+            frontendSettingsRef.current = { ...frontendSettingsRef.current, autoIdleSpeech: remote }
+            setAutoIdleSpeechEnabled(remote.enabled)
+            setAutoIdleSpeechSilenceSec(remote.silenceSec)
+          })
+          .catch(() => undefined)
+      }, 1000)
       return () => {
         active = false
+        window.clearInterval(timer)
       }
     }
 
@@ -1776,6 +1806,12 @@ function App() {
         aptModeRef.current = idleRes.mode
         setAptMode(idleRes.mode)
       }
+      if (!autoIdleSpeechEnabledRef.current) {
+        console.log('[idle_speech] dropping monologue: AUTO was turned off during generation')
+        modeRef.current = 'idle'
+        setMode('idle')
+        return false
+      }
       if (!idleRes?.text) {
         console.warn('[idle_speech] idle_speech returned empty text')
         modeRef.current = 'idle'
@@ -1794,8 +1830,8 @@ function App() {
           emotion: idleRes.display_emotion?.primary ?? idleRes.emotion?.primary ?? 'default',
         })),
       })
-      if (broadcastChatQueueLengthRef.current > 0) {
-        console.log('[idle_speech] dropping monologue: comment(s) arrived during generation')
+      if (broadcastChatQueueLengthRef.current > 0 || !autoIdleSpeechEnabledRef.current) {
+        console.log('[idle_speech] dropping monologue: a comment arrived or AUTO was turned off during generation')
         modeRef.current = 'idle'
         setMode('idle')
         return false
@@ -2285,6 +2321,8 @@ function App() {
     setVoiceVolume(normalized.voiceVolume)
     setLosslessFrames(normalized.losslessFrames)
     setMirrorAvatar(normalized.mirrorAvatar)
+    setAutoIdleSpeechEnabled(normalized.autoIdleSpeech.enabled)
+    setAutoIdleSpeechSilenceSec(normalized.autoIdleSpeech.silenceSec)
     setBackgroundVersion((version) => version + 1)
   }, [setMoodText, setTopicText])
 
@@ -2788,7 +2826,10 @@ function App() {
               <input
                 type="checkbox"
                 checked={autoIdleSpeechEnabled}
-                onChange={(event) => setAutoIdleSpeechEnabled(event.target.checked)}
+                onChange={(event) => {
+                  autoIdleSpeechEditedAtRef.current = performance.now()
+                  setAutoIdleSpeechEnabled(event.target.checked)
+                }}
               />
               AUTO 独り言
             </label>
@@ -2810,7 +2851,9 @@ function App() {
                   value={autoIdleSpeechSilenceSec}
                   onChange={(event) => {
                     const next = Number(event.target.value)
-                    if (Number.isFinite(next)) setAutoIdleSpeechSilenceSec(clampNumber(next, 15, 300))
+                    if (!Number.isFinite(next)) return
+                    autoIdleSpeechEditedAtRef.current = performance.now()
+                    setAutoIdleSpeechSilenceSec(clampNumber(next, 15, 300))
                   }}
                   style={{ width: 64 }}
                 />

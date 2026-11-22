@@ -2,7 +2,7 @@
 
 import { clampNumber } from './format'
 import {
-  defaultGazePointer, normalizeChromaSettings, normalizeGazePointer,
+  defaultGazePointer, normalizeAutoIdleSpeech, normalizeChromaSettings, normalizeGazePointer,
   normalizeLiveChatLayout, normalizeSettingsPaneWidth, normalizeSettingsTab, normalizeSpeechCardLayout,
   normalizeCommentCardLayout,
   normalizeThemeColors,
@@ -21,7 +21,7 @@ import {
   starParticlesEnabledStorageKey, themeColorsStorageKey, voiceVolumeStorageKey,
 } from '../constants'
 import type {
-  CanvasBackground, ChromaSettings, CommentCardLayout, GazeMode, GazePointer,
+  AutoIdleSpeechSettings, CanvasBackground, ChromaSettings, CommentCardLayout, GazeMode, GazePointer,
   LiveChatLayout, PortraitTransform, SettingsTab, SpeechCardLayout, ThemeColors,
 } from '../types'
 
@@ -246,34 +246,21 @@ export function saveStoredSettingsPaneWidth(width: number) {
   window.localStorage.setItem(settingsPaneWidthStorageKey, String(normalizeSettingsPaneWidth(width)))
 }
 
-export type AutoIdleSpeechSettings = { enabled: boolean; silenceSec: number }
-
-const defaultAutoIdleSpeechSettings: AutoIdleSpeechSettings = { enabled: false, silenceSec: 45 }
-
 export function loadStoredAutoIdleSpeech(): AutoIdleSpeechSettings {
-  if (typeof window === 'undefined') return defaultAutoIdleSpeechSettings
+  if (typeof window === 'undefined') return normalizeAutoIdleSpeech(null)
   const stored = window.localStorage.getItem(autoIdleSpeechStorageKey)
-  if (!stored) return defaultAutoIdleSpeechSettings
+  if (!stored) return normalizeAutoIdleSpeech(null)
   try {
-    const parsed = JSON.parse(stored) as Partial<AutoIdleSpeechSettings>
-    const enabled = typeof parsed.enabled === 'boolean' ? parsed.enabled : defaultAutoIdleSpeechSettings.enabled
-    const silenceSec = typeof parsed.silenceSec === 'number' && Number.isFinite(parsed.silenceSec)
-      ? clampNumber(parsed.silenceSec, 15, 300)
-      : defaultAutoIdleSpeechSettings.silenceSec
-    return { enabled, silenceSec }
+    return normalizeAutoIdleSpeech(JSON.parse(stored) as Partial<AutoIdleSpeechSettings>)
   } catch {
     window.localStorage.removeItem(autoIdleSpeechStorageKey)
-    return defaultAutoIdleSpeechSettings
+    return normalizeAutoIdleSpeech(null)
   }
 }
 
 export function saveStoredAutoIdleSpeech(settings: AutoIdleSpeechSettings) {
   if (typeof window === 'undefined') return
-  const normalized: AutoIdleSpeechSettings = {
-    enabled: settings.enabled,
-    silenceSec: clampNumber(settings.silenceSec, 15, 300),
-  }
-  window.localStorage.setItem(autoIdleSpeechStorageKey, JSON.stringify(normalized))
+  window.localStorage.setItem(autoIdleSpeechStorageKey, JSON.stringify(normalizeAutoIdleSpeech(settings)))
 }
 
 

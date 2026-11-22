@@ -10,7 +10,7 @@ import {
   minSettingsPaneWidth, mouthParamKeys, mouthParamLimits, plutchikEmotions, settingsTabs, visemeOrder,
 } from '../constants'
 import type {
-  ChromaSettings, CommentCardLayout, FrontendSettings, GazePointer, LiveChatLayout,
+  AutoIdleSpeechSettings, ChromaSettings, CommentCardLayout, FrontendSettings, GazePointer, LiveChatLayout,
   MouthParamKey, PlutchikEmotion, PortraitTransform, SettingsTab, SpeechCardLayout, ThemeColors, VisemeKey,
   VisemeParams, VisemePresetPayload, VisemeTabKey,
 } from '../types'
@@ -154,8 +154,18 @@ export function normalizeFrontendSettings(settings: Partial<FrontendSettings>): 
       : defaultVoiceVolume,
     losslessFrames: typeof settings.losslessFrames === 'boolean' ? settings.losslessFrames : defaultLosslessFrames,
     mirrorAvatar: typeof settings.mirrorAvatar === 'boolean' ? settings.mirrorAvatar : defaultMirrorAvatar,
+    autoIdleSpeech: normalizeAutoIdleSpeech(settings.autoIdleSpeech),
   }
   return normalized
+}
+
+export function normalizeAutoIdleSpeech(value: Partial<AutoIdleSpeechSettings> | null | undefined): AutoIdleSpeechSettings {
+  return {
+    enabled: typeof value?.enabled === 'boolean' ? value.enabled : false,
+    silenceSec: typeof value?.silenceSec === 'number' && Number.isFinite(value.silenceSec)
+      ? clampNumber(value.silenceSec, 15, 300)
+      : 45,
+  }
 }
 
 export function defaultGazePointer(): GazePointer {
