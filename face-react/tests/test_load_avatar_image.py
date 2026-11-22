@@ -5,6 +5,7 @@
 """
 
 import io
+import os
 import sys
 import tempfile
 import unittest
@@ -14,7 +15,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from chatbot_api import ChatbotPortraitServer  # noqa: E402
+from chatbot_api import ChatbotPortraitServer, remember_avatar, saved_avatar_for  # noqa: E402
 
 
 def png_bytes() -> bytes:
@@ -75,6 +76,33 @@ class LoadAvatarImageTest(unittest.TestCase):
             self.assertEqual(server.idle_psi, "old-psi")
             self.assertEqual(server.inferencer.psi, "old-psi")
             self.assertEqual(list(Path(tmp).iterdir()), [])
+
+
+class SavedAvatarTest(unittest.TestCase):
+    def test_reused_only_for_the_same_character_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            pointer = tmp / "current.json"
+            face = tmp / "face-1.png"
+            face.write_bytes(png_bytes())
+            self.assertIsNone(saved_avatar_for(Path("chars/a.png"), pointer))
+            remember_avatar(Path("chars/a.png"), str(face), pointer)
+            self.assertEqual(saved_avatar_for(Path("chars/a.png"), pointer), str(face))
+            # character.yaml の image を変えた / 別キャラ → yaml の顔に戻る
+            self.assertIsNone(saved_avatar_for(Path("chars/b.png"), pointer))
+            # character.yaml の画像ファイル自体を上書きした → yaml の顔に戻る
+            char = tmp / "char.png"
+            char.write_bytes(png_bytes())
+            remember_avatar(char, str(face), pointer)
+            self.assertEqual(saved_avatar_for(char, pointer), str(face))
+            os.utime(char, ns=(char.stat().st_atime_ns, char.stat().st_mtime_ns + 1_000_000_000))
+            self.assertIsNone(saved_avatar_for(char, pointer))
+            remember_avatar(Path("chars/a.png"), str(face), pointer)
+            # 保存した画像が消えていたら使わない
+            face.unlink()
+            self.assertIsNone(saved_avatar_for(Path("chars/a.png"), pointer))
+            pointer.write_text("{broken", encoding="utf-8")
+            self.assertIsNone(saved_avatar_for(Path("chars/a.png"), pointer))
 
 
 if __name__ == "__main__":

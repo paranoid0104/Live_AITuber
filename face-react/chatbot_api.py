@@ -596,6 +596,41 @@ LOG_PATH = Path(os.environ.get("FACE_REACT_LOG_PATH", str(Path(__file__).with_na
 AVATAR_UPLOAD_DIR = Path(__file__).resolve().parent / "outputs" / "avatar"
 AVATAR_UPLOAD_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
 AVATAR_UPLOAD_MAX_BYTES = 30 * 1024 * 1024
+# The last loaded face, reused at startup. It is tied to character.yaml's image (path and
+# modification time), so pointing `image` elsewhere, starting another character, or saving a
+# new picture over that file goes back to the yaml's face.
+AVATAR_CURRENT_PATH = AVATAR_UPLOAD_DIR / "current.json"
+
+
+def _mtime_ns(path: Path) -> int | None:
+    try:
+        return path.stat().st_mtime_ns
+    except OSError:
+        return None
+
+
+def saved_avatar_for(character_image: Path, pointer: Path = AVATAR_CURRENT_PATH) -> str | None:
+    try:
+        data = json.loads(pointer.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("character_image") != str(character_image):
+        return None
+    if data.get("character_mtime_ns") != _mtime_ns(character_image):
+        return None
+    path = data.get("path")
+    return path if isinstance(path, str) and Path(path).is_file() else None
+
+
+def remember_avatar(character_image: Path, path: str, pointer: Path = AVATAR_CURRENT_PATH) -> None:
+    pointer.parent.mkdir(parents=True, exist_ok=True)
+    pointer.write_text(
+        json.dumps(
+            {"character_image": str(character_image), "character_mtime_ns": _mtime_ns(character_image), "path": path},
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
 
 
 EMOJI_RE = re.compile(
@@ -2895,12 +2930,21 @@ def create_app(
     # the portrait, the reserved /name list, and the TTS model + emotion styles.
     set_character_for_viewer_names(character)
     configure_emotion_tts_style(character.voice_model, character.style_map, character.speaker_id)
-    server = ChatbotPortraitServer(
-        avatar_path=str(character.image),
+    server_options = dict(
         crop_factor=crop_factor,
         use_tensorrt_hybrid=use_tensorrt_hybrid,
         tensorrt_engine_dir=tensorrt_engine_dir,
     )
+    saved_avatar = saved_avatar_for(character.image)
+    server = None
+    if saved_avatar:
+        try:
+            server = ChatbotPortraitServer(avatar_path=saved_avatar, **server_options)
+            print(f"Using the face loaded last time: {saved_avatar}")
+        except Exception as exc:
+            print(f"Could not use the face loaded last time ({saved_avatar}): {exc}. Using {character.image}")
+    if server is None:
+        server = ChatbotPortraitServer(avatar_path=str(character.image), **server_options)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -3216,6 +3260,7 @@ def create_app(
         except Exception as exc:
             # e.g. no face found in the image; the previous face stays loaded.
             raise HTTPException(status_code=422, detail=f"could not use this image as a face: {exc}") from exc
+        remember_avatar(character.image, resources["avatar_path"])
         return {
             "ok": True,
             **resources,
