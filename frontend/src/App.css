@@ -385,6 +385,8 @@
   border-radius: 20px;
   color: var(--app-text);
   font-family: var(--airi-chat-font);
+  /* Display only, like the other stage cards: let drags and wheel reach the portrait canvas behind it. */
+  pointer-events: none;
   box-shadow:
     -18px 24px 54px rgba(28, 18, 46, 0.34),
     -6px 10px 20px rgba(28, 18, 46, 0.22);
