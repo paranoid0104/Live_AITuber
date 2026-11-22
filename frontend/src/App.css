@@ -387,9 +387,7 @@
   font-family: var(--airi-chat-font);
   box-shadow:
     -18px 24px 54px rgba(28, 18, 46, 0.34),
-    -6px 10px 20px rgba(28, 18, 46, 0.22),
-    8px -8px 18px rgba(255, 255, 255, 0.34),
-    inset -1px 1px 0 rgba(255, 255, 255, 0.42);
+    -6px 10px 20px rgba(28, 18, 46, 0.22);
 }
 
 .overlayHeader {
