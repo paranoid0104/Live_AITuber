@@ -9,6 +9,7 @@ import {
   Mic2,
   Plus,
   Play,
+  ImageUp,
   RefreshCw,
   Save,
   Send,
@@ -963,18 +964,21 @@ function App() {
 
 
 
-  const reloadAvatarResources = useCallback(async () => {
+  const faceImageInputRef = useRef<HTMLInputElement>(null)
+  const loadFaceImage = useCallback(async (file: File) => {
     setAvatarResourcesReloading(true)
-    setAvatarResourcesStatus('')
+    setAvatarResourcesStatus(`Loading ${file.name} ...`)
     try {
+      const body = new FormData()
+      body.append('image', file)
       const data = await requestJson<{
         ok: boolean
-        resource_dir: string
         avatar_path: string
         lip_avatar_path: string
         crop_factor: number
-      }>('/debug/reload_avatar_resources', {
+      }>('/debug/avatar_image', {
         method: 'POST',
+        body,
       })
       setHealth((current) => current ? {
         ...current,
@@ -984,7 +988,7 @@ function App() {
       } : current)
       setCropFactorDraft(data.crop_factor)
       setPortraitUrl((current) => `${current}${current.includes('?') ? '&' : '?'}resource_reload=${performance.now()}`)
-      setAvatarResourcesStatus(`Loaded from ${data.resource_dir}`)
+      setAvatarResourcesStatus(`Loaded ${file.name}`)
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       setAvatarResourcesStatus(message)
@@ -3334,14 +3338,25 @@ function App() {
             <strong>{gazeRoll.toFixed(1)}</strong>
           </label>
           <div className="avatarResourceTools">
+            <input
+              ref={faceImageInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (file) void loadFaceImage(file)
+              }}
+            />
             <button
               type="button"
               className="iconButton fullWidth"
-              onClick={reloadAvatarResources}
+              onClick={() => faceImageInputRef.current?.click()}
               disabled={avatarResourcesReloading}
             >
-              <RefreshCw size={16} />
-              Reload Avatar Images
+              <ImageUp size={16} />
+              {avatarResourcesReloading ? 'Loading Face Image ...' : 'Load Face Image'}
             </button>
             {avatarResourcesStatus && <div className="dictionaryMeta">{avatarResourcesStatus}</div>}
           </div>

@@ -94,6 +94,8 @@ GPU が 1 枚のときは `start.bat -Gpu 0` (既定) のままで構いませ�
 
 **(b) `characters/sample` をコピーする** (おすすめ): `characters/<名前>` にコピーし、コピーした `character.yaml` の中では `image: face.png` / `persona: persona.md` のようにフォルダ内の相対パスを書きます。起動は `start.bat -Character characters\<名前>\character.yaml` です。
 
+顔画像を試しに変えるだけなら、画面の「アバター」タブの **Load Face Image** で PNG / JPEG / WebP を選ぶと、再起動せずに切り替わります。これは face-react を再起動すると `character.yaml` の `image` に戻るので、ずっと使う画像は `image` に書いてください。
+
 (a) の場合のルート `character.yaml` の例:
 
 ```yaml

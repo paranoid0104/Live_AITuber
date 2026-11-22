@@ -592,7 +592,10 @@ FACE_REACT_AUDIO_ONLY_DEBUG = False
 
 
 LOG_PATH = Path(os.environ.get("FACE_REACT_LOG_PATH", str(Path(__file__).with_name("face_react_api.log"))))
-AVATAR_RESOURCE_DIR = Path(os.environ.get("AVATAR_RESOURCE_DIR", str(Path(__file__).resolve().parent / "avatar")))
+# Face images loaded from the browser ("Load Face Image") are saved here (outputs/ is git-ignored).
+AVATAR_UPLOAD_DIR = Path(__file__).resolve().parent / "outputs" / "avatar"
+AVATAR_UPLOAD_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
+AVATAR_UPLOAD_MAX_BYTES = 30 * 1024 * 1024
 
 
 EMOJI_RE = re.compile(
@@ -1962,29 +1965,34 @@ class ChatbotPortraitServer:
             "crop_factor": self.crop_factor,
         }
 
-    def reload_avatar_resources(self, resource_dir: Path = AVATAR_RESOURCE_DIR) -> dict:
-        """Reload the character image from resource_dir (same file name as the startup image)."""
-        idle_avatar_path = resource_dir / Path(self.default_avatar_path).name
-        if not idle_avatar_path.exists():
-            raise FileNotFoundError(str(idle_avatar_path))
-
-        self.avatar_path = str(idle_avatar_path)
-        self.lip_avatar_path = self.avatar_path
-        self.invalidate_mask_cache()
-        self.inferencer.preload_chatbot_avatar(
-            avatar_path=self.avatar_path,
-            crop_factor=self.crop_factor,
-            warmup=True,
-        )
-        self.idle_psi = self.inferencer.psi
-        self._compute_hybrid_src_alpha(self.idle_psi, self.avatar_path)
-        self.lip_psi = self.idle_psi
-        return {
-            "resource_dir": str(resource_dir),
-            "avatar_path": self.avatar_path,
-            "lip_avatar_path": self.lip_avatar_path,
-            "crop_factor": self.crop_factor,
-        }
+    def load_avatar_image(self, data: bytes, filename: str, upload_dir: Path = AVATAR_UPLOAD_DIR) -> dict:
+        """Save an image sent from the browser and switch the face to it (until face-react restarts)."""
+        suffix = Path(filename or "").suffix.lower()
+        if suffix not in AVATAR_UPLOAD_SUFFIXES:
+            raise ValueError(f"unsupported image type: {suffix or '(none)'} (use PNG, JPEG or WebP)")
+        if not data:
+            raise ValueError("empty file")
+        if len(data) > AVATAR_UPLOAD_MAX_BYTES:
+            raise ValueError("image is larger than 30 MB")
+        try:
+            with Image.open(io.BytesIO(data)) as image:
+                image.verify()
+        except Exception as exc:
+            raise ValueError(f"not a readable image: {exc}") from exc
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        # A new name per upload: the alpha/mask caches are keyed by path.
+        path = upload_dir / f"face-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}{suffix}"
+        path.write_bytes(data)
+        previous = (self.avatar_path, self.lip_avatar_path, self.idle_psi, self.lip_psi)
+        try:
+            return self.set_idle_avatar(str(path))
+        except Exception:
+            # e.g. no face detected: keep showing the previous face.
+            self.avatar_path, self.lip_avatar_path, self.idle_psi, self.lip_psi = previous
+            self.inferencer.psi = self.idle_psi
+            self.invalidate_mask_cache()
+            path.unlink(missing_ok=True)
+            raise
 
     def render_encoded(
         self,
@@ -3198,12 +3206,16 @@ def create_app(
             **resources,
         }
 
-    @app.post("/debug/reload_avatar_resources")
-    async def reload_avatar_resources():
+    @app.post("/debug/avatar_image")
+    async def load_avatar_image(image: UploadFile = File(...)):
+        data = await image.read()
         try:
-            resources = server.reload_avatar_resources()
-        except FileNotFoundError as exc:
-            raise HTTPException(status_code=404, detail=f"Avatar resource file not found: {exc}") from exc
+            resources = server.load_avatar_image(data, image.filename or "")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            # e.g. no face found in the image; the previous face stays loaded.
+            raise HTTPException(status_code=422, detail=f"could not use this image as a face: {exc}") from exc
         return {
             "ok": True,
             **resources,
