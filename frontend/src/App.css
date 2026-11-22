@@ -1406,7 +1406,6 @@ input[type='text']:focus,
   border-radius: 16px;
   background: var(--app-comment-bg);
   color: #2e2a38;
-  backdrop-filter: blur(16px);
   box-shadow: -12px 14px 28px rgba(86, 61, 124, 0.24);
 }
 
