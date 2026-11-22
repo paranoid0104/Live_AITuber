@@ -1,5 +1,6 @@
 # Start Style-Bert-VITS2 (unless already running) -> brain -> SBV2 bridge -> face-react -> chat-reader (optional) -> frontend.
 # Usage: scripts\start.ps1 [-Character <character.yaml>] [-Video <id or url>] [-Gpu 0] [-WaitSec 120]
+# Without -Video, YOUTUBE_CHANNEL in .env (if set) is used for the live chat.
 param(
     [string]$Character = '',
     [string]$Video = '',
@@ -148,6 +149,7 @@ Start-Part 'tts-bridge' $facePy (Q (Join-Path $faceDir 'style_bert_vits2_bridge.
 Start-Part 'face-react' $facePy ("chatbot_api.py --character " + (Q $Character) + " --port 7861 --gpu_index $Gpu") $faceDir `
     { Test-Http 'http://127.0.0.1:7861/health' }
 
+if (-not $Video) { $Video = $envVars['YOUTUBE_CHANNEL'] }
 if ($Video) {
     if (-not (Test-Path -LiteralPath $readerPy)) { Fail "venv missing: $readerPy. Run scripts\setup.bat" }
     if (-not $envVars.ContainsKey('YOUTUBE_API_KEY')) { Fail "YOUTUBE_API_KEY is not set in .env (needed for -Video)." }

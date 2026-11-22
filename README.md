@@ -141,20 +141,29 @@ voice:
 
 ## 配信の始め方
 
+**YouTube のコメントを読むには**、`.env` に次の 2 つを書きます。書いておけば `start.bat` をダブルクリックするだけでコメントを読みます。
+
+```
+YOUTUBE_API_KEY=AIza...
+YOUTUBE_CHANNEL=https://www.youtube.com/@あなたのハンドル
+```
+
+`YOUTUBE_CHANNEL` はチャンネルの URL・`@ハンドル`・`UC` で始まるチャンネル ID のどれでも構いません。配信を始める前に `start.bat` を起動しておけば、配信が始まるのを待ってからコメントを読み始めます。配信を取り直して動画が変わっても、新しい方に付いていきます。
+
 ```bat
-rem コメント読み取りなし (ローカルで話しかける・動作確認)
+rem 起動 (.env に YOUTUBE_CHANNEL があればコメントも読む)
 scripts\start.bat
 
-rem YouTube ライブのコメントを読む (動画 ID または URL)
+rem 1 回だけ別の配信のコメントを読む (動画 ID または URL。.env の YOUTUBE_CHANNEL より優先)
 scripts\start.bat -Video 動画ID
 
 rem 別のキャラ / 別の GPU を使う
 scripts\start.bat -Character characters\mychar\character.yaml -Gpu 1
 ```
 
-`start.bat` は Style-Bert-VITS2 (まだ動いていなければ)、brain、SBV2 ブリッジ、face-react、chat-reader (`-Video` 指定時のみ)、frontend の順に起動し、それぞれが応答するまで最大 120 秒待ちます。失敗するとログの場所を表示して、起動済みのものを止めます。ログと PID は `logs/` に出ます。
+`start.bat` は Style-Bert-VITS2 (まだ動いていなければ)、brain、SBV2 ブリッジ、face-react、chat-reader (`YOUTUBE_CHANNEL` か `-Video` があるときのみ)、frontend の順に起動し、それぞれが応答するまで最大 120 秒待ちます。失敗するとログの場所を表示して、起動済みのものを止めます。ログと PID は `logs/` に出ます。
 
-`-Video` を使うには `.env` に `YOUTUBE_API_KEY` (YouTube Data API v3) が必要です。キーは Google Cloud Console でプロジェクトを作り、「API とサービス」で YouTube Data API v3 を有効にして、「認証情報」から API キーを作成します。
+コメントを読むには `.env` に `YOUTUBE_API_KEY` (YouTube Data API v3) が必要です。キーは Google Cloud Console でプロジェクトを作り、「API とサービス」で YouTube Data API v3 を有効にして、「認証情報」から API キーを作成します。
 
 止めるとき:
 
@@ -179,7 +188,7 @@ scripts\stop.bat
 | Anthropic | `ANTHROPIC_API_KEY` |
 | xAI | `XAI_API_KEY` |
 | さくら AI | `SAKURA_AI_API_KEY` |
-| (YouTube コメント読み取り) | `YOUTUBE_API_KEY` |
+| (YouTube コメント読み取り) | `YOUTUBE_API_KEY` と `YOUTUBE_CHANNEL` |
 
 API キーは `.env` だけに書き、Git にコミットしたりチャットに貼ったりしないでください。
 
