@@ -197,7 +197,7 @@ def create_app(
         path = state["character"].persona_path
         if path:  # the persona file keeps the edit across restarts
             tmp = path.with_name(path.name + ".tmp")
-            tmp.write_text(text, encoding="utf-8")
+            tmp.write_text(text, encoding="utf-8", newline="")  # keep LF on Windows
             tmp.replace(path)
         with lock:
             state["character"] = replace(state["character"], persona_text=text)

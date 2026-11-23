@@ -211,7 +211,7 @@ def test_persona_edit_saves_file_and_changes_prompt(tmp_path, log):
     assert c.get("/api/persona").json()["text"] == "persona"
     r = c.put("/api/persona", json={"text": "  ツンデレで毒舌。語尾は「〜だし」。  "})
     assert r.status_code == 200 and r.json()["text"] == "ツンデレで毒舌。語尾は「〜だし」。\n"
-    assert (tmp_path / "persona.md").read_text(encoding="utf-8") == "ツンデレで毒舌。語尾は「〜だし」。\n"
+    assert (tmp_path / "persona.md").read_bytes() == "ツンデレで毒舌。語尾は「〜だし」。\n".encode()
     c.post("/api/chat", json={"message": "やあ"})
     c.post("/api/idle_speech", json={})
     for messages in log:
