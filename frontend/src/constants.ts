@@ -171,7 +171,7 @@ export const defaultLosslessFrames = false
 export const defaultMirrorAvatar = false
 // --- Settings panel tabs ---
 // Ordered list of valid tab ids; also the source of truth for the tab bar order.
-export const settingsTabs: readonly SettingsTab[] = ['broadcast', 'avatar', 'scene', 'dictionary']
+export const settingsTabs: readonly SettingsTab[] = ['broadcast', 'avatar', 'scene', 'dictionary', 'personality']
 export const defaultSettingsTab: SettingsTab = 'broadcast'
 
 // --- Settings pane width (user-resizable via the drag handle) ---

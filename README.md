@@ -94,6 +94,8 @@ GPU が 1 枚のときは `start.bat -Gpu 0` (既定) のままで構いませ�
 
 **(b) `characters/sample` をコピーする** (おすすめ): `characters/<名前>` にコピーし、コピーした `character.yaml` の中では `image: face.png` / `persona: persona.md` のようにフォルダ内の相対パスを書きます。起動は `start.bat -Character characters\<名前>\character.yaml` です。
 
+人格 (`persona` に書いた内容) は、画面の「人格」タブの **Personality** でも書き換えられます。ここに書いた文章がシステムプロンプトの「キャラクター設定」に入り、保存した次の返事から使われます。保存先は `persona` のファイルそのものなので、再起動後もそのままです。
+
 顔画像は、画面の「アバター」タブの **Load Face Image** で PNG / JPEG / WebP を選んでも変えられます。再起動せずに切り替わり、次に起動したときもその顔のままです (コピーが `face-react/outputs/avatar/` に残ります)。`character.yaml` の `image` を書き換えたとき、`image` の画像ファイルを上書き保存したとき、別のキャラクターで起動したときは、`image` の顔に戻ります。
 
 (a) の場合のルート `character.yaml` の例:

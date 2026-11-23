@@ -24,6 +24,7 @@ class Character:
     image: Path
     persona_text: str
     voice: Voice
+    persona_path: Path | None = None
 
     def is_called(self, text: str) -> bool:
         return any(n in text for n in self.call_names)
@@ -96,4 +97,5 @@ def load_character(path: Path) -> Character:
         image=image,
         persona_text=persona_text,
         voice=Voice(model, sid, dict(style_map)),
+        persona_path=persona,
     )

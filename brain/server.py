@@ -3,6 +3,7 @@ import json
 import re
 import threading
 from collections import deque
+from dataclasses import replace
 from typing import Callable, Mapping
 
 from fastapi import FastAPI, HTTPException, Response
@@ -32,6 +33,13 @@ class BackendIn(BaseModel):
     model: str | None = None
 
 
+class PersonaIn(BaseModel):
+    text: str
+
+
+PERSONA_MAX_CHARS = 20_000
+
+
 def _num(v) -> float:
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         return 0.0
@@ -47,7 +55,7 @@ def create_app(
     app = FastAPI()
     engine = EmotionEngine()
     history: deque[Turn] = deque(maxlen=10)
-    state = {"client": client_factory(provider, env, None)}
+    state = {"client": client_factory(provider, env, None), "character": character}
     # ponytail: short state lock only; the LLM call runs outside it, so two concurrent
     # chats may read the same history snapshot (fine for one stream; serialize chats if needed).
     lock = threading.Lock()
@@ -113,7 +121,7 @@ def create_app(
     def turn(build, speaker: str, user: str) -> dict:
         with lock:
             client, hist = state["client"], list(history)
-            messages = build(engine.get_state_for_prompt(), hist)
+            messages = build(state["character"], engine.get_state_for_prompt(), hist)
         result = ask(client, messages)  # outside the lock
         with lock:
             text, out = apply(client, result)
@@ -134,13 +142,13 @@ def create_app(
         message = body.message.strip()
         if not message:
             raise HTTPException(400, "message が空です")
-        return turn(lambda e, h: build_messages(character, e, h, body.speaker, message), body.speaker, message)
+        return turn(lambda c, e, h: build_messages(c, e, h, body.speaker, message), body.speaker, message)
 
     @app.post("/api/idle_speech")
     def idle_speech(body: IdleIn):
         if body.mode != "idle":
             return Response(status_code=204)
-        return turn(lambda e, h: build_idle_messages(character, e, h), "(独り言)", "")
+        return turn(build_idle_messages, "(独り言)", "")
 
     @app.get("/api/emotion")
     def emotion():
@@ -169,6 +177,31 @@ def create_app(
             return {"models": client.list_models(), "favorites": []}
         except (ValueError, LLMError) as e:
             return {"models": [], "favorites": [], "error": str(e)}
+
+    def persona_info() -> dict:
+        c = state["character"]
+        return {"text": c.persona_text, "path": str(c.persona_path or "")}
+
+    @app.get("/api/persona")
+    def get_persona():
+        return persona_info()
+
+    @app.put("/api/persona")
+    def put_persona(body: PersonaIn):
+        text = body.text.strip()
+        if not text:
+            raise HTTPException(400, "人格の設定が空です")
+        if len(text) > PERSONA_MAX_CHARS:
+            raise HTTPException(400, f"人格の設定は {PERSONA_MAX_CHARS} 文字までです")
+        text += "\n"
+        path = state["character"].persona_path
+        if path:  # the persona file keeps the edit across restarts
+            tmp = path.with_name(path.name + ".tmp")
+            tmp.write_text(text, encoding="utf-8")
+            tmp.replace(path)
+        with lock:
+            state["character"] = replace(state["character"], persona_text=text)
+        return persona_info()
 
     @app.get("/api/character")
     def get_character():

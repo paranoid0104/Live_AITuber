@@ -12,6 +12,7 @@ import {
   ImageUp,
   RefreshCw,
   Save,
+  ScrollText,
   Send,
   Server,
   Settings,
@@ -85,6 +86,7 @@ import { useViewers, viewerKey } from './hooks/useViewers'
 import { useProhibitedTerms } from './hooks/useProhibitedTerms'
 import { useVisemePresets } from './hooks/useVisemePresets'
 import { useVisemePreview } from './hooks/useVisemePreview'
+import { usePersona } from './hooks/usePersona'
 
 
 function resultStatusText(finalTranscript: string, interimTranscript: string) {
@@ -105,6 +107,7 @@ const settingsTabItems = [
   { id: 'avatar', label: 'アバター', Icon: Bot },
   { id: 'scene', label: 'シーン', Icon: ImageIcon },
   { id: 'dictionary', label: '辞書', Icon: BookOpen },
+  { id: 'personality', label: '人格', Icon: ScrollText },
 ] as const satisfies readonly { id: SettingsTab; label: string; Icon: typeof Server }[]
 
 
@@ -319,6 +322,10 @@ function App() {
     loadProhibitedTerms, saveProhibitedTerms, addProhibitedTerm, updateProhibitedTerm,
     removeProhibitedTerm, removeRegisteredProhibitedTerm,
   } = useProhibitedTerms()
+  const {
+    personaText, personaDraft, setPersonaDraft, personaPath, personaStatus, personaSaving,
+    loadPersona, savePersona,
+  } = usePersona()
   const [avatarResourcesReloading, setAvatarResourcesReloading] = useState(false)
   const [avatarResourcesStatus, setAvatarResourcesStatus] = useState('')
   const shouldRenderCanvas = isCanvasWindow || !controlOnlyMode
@@ -1531,9 +1538,10 @@ function App() {
     window.setTimeout(loadDictionary, 0)
     window.setTimeout(loadProhibitedTerms, 0)
     window.setTimeout(loadIdleOverride, 0)
+    window.setTimeout(loadPersona, 0)
     const timer = window.setInterval(loadHealth, 5000)
     return () => window.clearInterval(timer)
-  }, [loadDictionary, loadHealth, loadIdleOverride, loadProhibitedTerms, loadVisemePresets])
+  }, [loadDictionary, loadHealth, loadIdleOverride, loadPersona, loadProhibitedTerms, loadVisemePresets])
 
   // 自動配信の最終防衛線 (2026-08-26): 既知の復帰経路 (画像ロード番犬 / health 再点火 /
   // リソースのリトライ) をすべてすり抜けた未知の固着でも、キャンバス窓は無状態なので
@@ -3204,6 +3212,48 @@ function App() {
               </div>
             </div>
           )}
+        </div>
+
+        <div className={`panel personalityPanel${tabHidden('personality')}`}>
+          <div className="panelTitle">
+            <ScrollText size={18} />
+            Personality
+          </div>
+          <p className="panelNote">
+            キャラクターの人格・性格・話し方・好きな話題などを書きます。この文章がシステムプロンプトの「キャラクター設定」に入り、保存した次の返事から使われます。
+          </p>
+          <textarea
+            id="persona-text"
+            className="personaTextarea"
+            value={personaDraft}
+            onChange={(event) => setPersonaDraft(event.target.value)}
+            rows={20}
+            spellCheck={false}
+            aria-label="Personality system prompt"
+          />
+          <div className="buttonRow">
+            <button
+              type="button"
+              onClick={() => void savePersona(personaDraft)}
+              disabled={personaSaving || !personaDraft.trim() || personaDraft === personaText}
+            >
+              <Save size={16} />
+              Save
+            </button>
+            <button type="button" className="ghost" onClick={() => setPersonaDraft(personaText)} disabled={personaDraft === personaText}>
+              <X size={16} />
+              Discard
+            </button>
+            <button type="button" className="ghost" onClick={loadPersona}>
+              <RefreshCw size={16} />
+              Reload
+            </button>
+          </div>
+          <div className="dictionaryMeta">
+            <span>{personaDraft !== personaText ? 'Unsaved changes' : personaStatus || 'Ready'}</span>
+            <strong>{personaDraft.length} chars</strong>
+          </div>
+          {personaPath && <div className="dictionaryPath">{personaPath}</div>}
         </div>
 
         <div className={`panel composerPanel${tabHidden('broadcast')}`}>

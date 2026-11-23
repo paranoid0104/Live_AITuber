@@ -3,7 +3,7 @@
 
 export type AppMode = 'idle' | 'lmstudio' | 'tts' | 'playing' | 'error'
 export type GazeMode = 'pointer' | 'idle'
-export type SettingsTab = 'broadcast' | 'avatar' | 'scene' | 'dictionary'
+export type SettingsTab = 'broadcast' | 'avatar' | 'scene' | 'dictionary' | 'personality'
 export type IdleOverrideMode =
   | 'auto'
   | 'idle_normal'

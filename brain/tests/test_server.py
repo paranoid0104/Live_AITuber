@@ -204,3 +204,22 @@ def test_out_of_set_emotion_is_neutral(tmp_path):
 def test_idle_llm_error_is_502(client_down):
     r = client_down.post("/api/idle_speech", json={})
     assert r.status_code == 502 and "openai" in r.json()["detail"]
+
+
+def test_persona_edit_saves_file_and_changes_prompt(tmp_path, log):
+    c = make(tmp_path, text="{}", parsed=OK, log=log)
+    assert c.get("/api/persona").json()["text"] == "persona"
+    r = c.put("/api/persona", json={"text": "  ツンデレで毒舌。語尾は「〜だし」。  "})
+    assert r.status_code == 200 and r.json()["text"] == "ツンデレで毒舌。語尾は「〜だし」。\n"
+    assert (tmp_path / "persona.md").read_text(encoding="utf-8") == "ツンデレで毒舌。語尾は「〜だし」。\n"
+    c.post("/api/chat", json={"message": "やあ"})
+    c.post("/api/idle_speech", json={})
+    for messages in log:
+        assert "語尾は「〜だし」" in messages[0]["content"] and "\npersona\n" not in messages[0]["content"]
+
+
+def test_persona_rejects_empty_and_too_long(tmp_path):
+    c = make(tmp_path, text="{}", parsed=OK)
+    assert c.put("/api/persona", json={"text": "   "}).status_code == 400
+    assert c.put("/api/persona", json={"text": "あ" * 20_001}).status_code == 400
+    assert (tmp_path / "persona.md").read_text(encoding="utf-8") == "persona"

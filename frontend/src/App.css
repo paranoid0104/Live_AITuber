@@ -1763,3 +1763,16 @@ input[type='text']:focus,
 .visemeEmotionTab.isEdited:not(.isActive) {
   border-color: rgba(244, 114, 182, 0.6);
 }
+
+.panelNote {
+  margin: 0 0 10px;
+  color: #66717c;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.personaTextarea {
+  min-height: 360px;
+  font-size: 13px;
+  line-height: 1.65;
+}
