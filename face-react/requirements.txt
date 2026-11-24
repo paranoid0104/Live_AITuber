@@ -22,6 +22,10 @@ transformers
 einops
 kornia
 
+# Lip sync: kanji -> phonemes (lipsync.py). Imports as `pyopenjtalk`; unlike pyopenjtalk it has
+# prebuilt Windows wheels. Without it the mouth only follows kana and skips every kanji.
+pyopenjtalk-plus[onnxruntime]
+
 # TTS reading normalization (reading_normalizer.py)
 sudachipy
 sudachidict_full
