@@ -10,6 +10,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+from collections import deque
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,6 +31,8 @@ RECONNECT_HEALTHY_SEC = 60.0
 LIVE_WAIT_SEC = 30.0  # 配信開始待ちのポーリング間隔
 # チャンネル URL で起動した時、/live の配信がこの間隔で別の動画に変わっていないか見る (配信の取り直しで video_id が変わる)
 LIVE_RECHECK_SEC = 60.0
+# latest_comment.json に載せる直近コメントの数 (フロントの 1 秒ポーリングの間に来た分を拾う)
+RECENT_COMMENTS = 20
 
 
 def _reconnect_delay(n: int) -> float:
@@ -260,6 +263,15 @@ def write_json(path: Path, payload: dict[str, Any]) -> None:
             raise
 
 
+def latest_payload(recent: deque[dict[str, Any]]) -> dict[str, Any]:
+    """latest_comment.json: the newest comment's fields plus the last few comments.
+
+    The frontend polls once a second; "recent" lets it pick up every comment that
+    arrived in between instead of only the newest one.
+    """
+    return {**recent[-1], "recent": list(recent)}
+
+
 def write_status(path: Path, payload: dict[str, Any]) -> None:
     # status.json はあくまで参考情報なので、書き込みに失敗しても本体の
     # チャット読み取りループを落とさない。
@@ -309,6 +321,7 @@ def run(video_or_url: str, output_dir: Path, poll_interval: float, quiet: bool) 
 
     chat = pytchat.create(video_id=video_id, interruptable=False)  # SIGINT は reader 側の stop() で扱う
     seen_ids: set[str] = set()
+    recent: deque[dict[str, Any]] = deque(maxlen=RECENT_COMMENTS)
     reconnects = 0
     connected_at = time.monotonic()
     create_error: Exception | None = None
@@ -325,7 +338,8 @@ def run(video_or_url: str, output_dir: Path, poll_interval: float, quiet: bool) 
                         seen_ids.add(comment.id)
                     payload = asdict(comment)
                     append_jsonl(log_path, payload)
-                    write_json(latest_path, payload)
+                    recent.append(payload)
+                    write_json(latest_path, latest_payload(recent))
                     if not quiet:
                         print(f"[{comment.elapsed_time}] {comment.author_name}: {comment.message}", flush=True)
 

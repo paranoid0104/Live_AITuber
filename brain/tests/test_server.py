@@ -223,3 +223,9 @@ def test_persona_rejects_empty_and_too_long(tmp_path):
     assert c.put("/api/persona", json={"text": "   "}).status_code == 400
     assert c.put("/api/persona", json={"text": "あ" * 20_001}).status_code == 400
     assert (tmp_path / "persona.md").read_text(encoding="utf-8") == "persona"
+
+
+def test_non_string_polarity_is_neutral(tmp_path):
+    c = make(tmp_path, text="{}", parsed={**OK, "input_polarity": []})
+    r = c.post("/api/chat", json={"message": "やあ"})
+    assert r.status_code == 200 and r.json()["input_polarity"] == "neutral"

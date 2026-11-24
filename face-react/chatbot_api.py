@@ -133,7 +133,6 @@ except Exception as _viewer_db_exc:
 
 
 IDLE_NORMAL_ROTATE_PITCH = -1.15
-SPEECH_READY_ROTATE_PITCH = -1.15
 SPEECH_READY_ROTATE_ROLL = 0.0
 # 旧: 発話開始前に 0.28 秒間、静的な ready ポーズで固まる「準備窓」の長さだった。
 # 2026-07-25: 準備窓そのものを廃止し、代わりに speech_pose_params() が発話中に
@@ -150,7 +149,6 @@ SPEECH_POSE_BLEND_SECONDS = 0.35
 # 発話終了後、最後の発話ポーズから idle ポーズへ戻すのにかける秒数
 # (SPEECH_POSE_BLEND_SECONDS の開始側と対称、終了側のブレンド)。0 で旧挙動=即スナップ。
 IDLE_RETURN_BLEND_SECONDS = 0.35
-AI_BRIDGE_MOUTH_PARAMS = {"aaa": -13.0, "eee": 0.0, "woo": 14.0}
 POINTER_GAZE_LIMITS = {
     "pupil_x": (-1.8, 1.8),
     "pupil_y": (-1.2, 1.2),
@@ -232,16 +230,6 @@ PACKED_JPEG_QUALITY = max(1, min(100, int(os.environ.get("PACKED_JPEG_QUALITY", 
 EMOTION_IDLE_THRESHOLD = 0.35
 _EMOTION_STATE_CACHE: tuple[float, dict[str, float]] = (0.0, {})
 IDLE_EMOTION_OVERRIDE = "auto"
-# 独り言 (独り言ストリーム) の文単位感情オーバーライドの有効期限 (秒)。
-# ストリームが異常終了して clear が呼ばれなかった場合に、オーバーライドが
-# 無期限に張り付いたままにならないための保険。
-SPEECH_EMOTION_OVERRIDE_TTL_SECONDS = 60.0
-# ChatbotPortraitServer のシングルトン参照。プロセスにつき1個しか生成されない
-# (create_app() 参照) ことを前提に、active_idle_emotion() などモジュール関数から
-# server インスタンスの speech_emotion_override を読めるようにするためのもの。
-# ChatbotPortraitServer.__init__ で設定される。テストでは active_idle_emotion(server=...)
-# に明示的にダミーを渡せばこのグローバルには依存しない。
-_LIVE_SERVER_INSTANCE: Any = None
 # 感情ごとの「静的な基準ポーズ」(中心値)。
 # サイン波/ラムダによる動的成分は face_idle_engine.FaceIdleEngine の5レイヤー合成に
 # 置き換えたため、ここに残るのはエンジン出力へ加算するだけの定数値のみ。
@@ -374,46 +362,7 @@ def current_emotion_scores() -> dict[str, float]:
     return dict(scores)
 
 
-def resolve_speech_emotion_override(server: Any, now: float | None = None) -> tuple[str, float] | None:
-    """独り言ストリームの文単位感情オーバーライドを解決する。
-
-    server は speech_emotion_override / speech_emotion_override_at 属性を持つ
-    duck-typed オブジェクト (本番では ChatbotPortraitServer、テストではダミーで可)。
-    None、未設定、TTL (SPEECH_EMOTION_OVERRIDE_TTL_SECONDS) 超過、または
-    ラベルが Plutchik 8種に正規化できない場合は None (=オーバーライド無し) を返す。
-    """
-    if server is None:
-        return None
-    override = getattr(server, "speech_emotion_override", None)
-    if not isinstance(override, dict):
-        return None
-    set_at = getattr(server, "speech_emotion_override_at", 0.0) or 0.0
-    current_time = time.time() if now is None else now
-    if current_time - set_at > SPEECH_EMOTION_OVERRIDE_TTL_SECONDS:
-        return None
-    normalized = normalize_plutchik_emotion(override.get("primary"))
-    if normalized is None:
-        return None
-    try:
-        intensity = float(override.get("intensity", 0.5))
-    except (TypeError, ValueError):
-        intensity = 0.5
-    return normalized, max(0.0, min(1.0, intensity))
-
-
-def set_speech_emotion_override(server: Any, emotion: str, intensity: float = 0.5) -> None:
-    """独り言ストリーム が文ごとに呼ぶ: この発話の感情を明示的にセットする。"""
-    server.speech_emotion_override = {"primary": emotion, "intensity": float(intensity)}
-    server.speech_emotion_override_at = time.time()
-
-
-def clear_speech_emotion_override(server: Any) -> None:
-    """独り言ストリーム のストリーム終了 (final/error/abort) で必ず呼ぶ。"""
-    server.speech_emotion_override = None
-    server.speech_emotion_override_at = 0.0
-
-
-def active_idle_emotion(mode: str | None = None, server: Any = None) -> tuple[str, float] | None:
+def active_idle_emotion(mode: str | None = None) -> tuple[str, float] | None:
     effective_mode = IDLE_EMOTION_OVERRIDE if mode is None else mode
     if effective_mode == "idle_normal":
         return None
@@ -421,12 +370,6 @@ def active_idle_emotion(mode: str | None = None, server: Any = None) -> tuple[st
         emotion = effective_mode.removeprefix("idle_")
         if emotion in EMOTION_IDLE_PROFILES:
             return emotion, 1.0
-
-    # 独り言の文単位感情オーバーライドは、蓄積された感情スコアの EMOTION_IDLE_THRESHOLD
-    # 閾値には従わない (=明示的な発話単位シグナルなので、閾値未満でも常に適用する)。
-    override = resolve_speech_emotion_override(server if server is not None else _LIVE_SERVER_INSTANCE)
-    if override is not None:
-        return override
 
     scores = current_emotion_scores()
     if not scores:
@@ -459,7 +402,7 @@ def emotion_idle_blink_baseline(idle_emotion_mode: str | None = None) -> float:
 class EmotionPoseBlender:
     """感情基準ポーズ (EMOTION_BASE_POSE) の切替を時間ブレンドする。
 
-    発話は文ごとに set_speech_emotion_override で感情が瞬時に切り替わるため、何も
+    発話で感情が切り替わると、何も
     しないと直前の idle フレームと発話1フレーム目の間で基準ポーズの差が1フレームで
     跳ぶ (特に pupil_x はエンジンのブレンド対象外のため目立つ)。ChatbotPortraitServer が
     1個だけ保持し (blended_base_pose() 経由)、描画/公開系の各経路が毎フレーム tick() を
@@ -519,7 +462,7 @@ class EmotionPoseBlender:
 def blended_base_pose(server: Any, idle_emotion_mode: str | None = None) -> dict:
     """感情基準ポーズをブレンド込みで返す (EmotionPoseBlender を1tick進めるヘルパー)。
 
-    active_idle_emotion / set_speech_emotion_override などと同じ流儀で server を明示的な
+    active_idle_emotion などと同じくモジュール関数にして、server を明示的な
     引数に取る (ChatbotPortraitServer のメソッドにしない): render_session_frame 等は
     ChatbotPortraitServer.__init__ を経由しない軽量テストスタブに types.MethodType で
     束縛されることがあり (tests/test_speech_pose_blend.py の _FakeRenderServer 等)、
@@ -941,26 +884,6 @@ def resolve_request_emotion(request_emotion: str | None, last_brain_emotion: dic
             emotion = emotion.get("primary")
         return normalize_plutchik_emotion(emotion)
     return None
-
-
-def parse_sentence_emotion_event(emotion_payload: Any) -> tuple[str, float] | None:
-    """独り言 sentence イベントの任意 "emotion" フィールドを解析する。
-
-    期待する形式: {"primary": "<label>", "intensity": <float 0..1>} (intensity 省略可、既定 0.5)。
-    "emotion" キー自体が無い/dict でない/primary が非文字列、のいずれも None を返す
-    (=従来どおり emotion なしの挙動)。ラベルの Plutchik 正規化はここでは行わない
-    (resolve_request_emotion / resolve_speech_emotion_override 側で行う)。
-    """
-    if not isinstance(emotion_payload, dict):
-        return None
-    primary = emotion_payload.get("primary")
-    if not isinstance(primary, str) or not primary.strip():
-        return None
-    try:
-        intensity = float(emotion_payload.get("intensity", 0.5))
-    except (TypeError, ValueError):
-        intensity = 0.5
-    return primary.strip(), max(0.0, min(1.0, intensity))
 
 
 def emotion_tts_params(emotion_payload: dict | None, *, style: bool = True) -> dict[str, Any]:
@@ -1719,15 +1642,6 @@ class ChatbotPortraitServer:
         # brain (character persona, emotion, memory) endpoint.
         self.brain_base_url = os.environ.get("BRAIN_URL", "http://127.0.0.1:8765").rstrip("/")
         self.last_brain_emotion: dict | None = None
-        # 独り言が文単位で設定する発話中の感情オーバーライド。
-        # active_idle_emotion() が current_emotion_scores() の閾値判定より優先して読む。
-        self.speech_emotion_override: dict | None = None
-        self.speech_emotion_override_at: float = 0.0
-        # 本プロセスにつき ChatbotPortraitServer は1個しか作らない (create_app 参照) 前提で、
-        # モジュール関数 (active_idle_emotion 等) から speech_emotion_override を読めるように
-        # グローバル参照を張っておく。
-        global _LIVE_SERVER_INSTANCE
-        _LIVE_SERVER_INSTANCE = self
         self.tts_parallel_workers = 1
         self.perf = PerfTracker()
         self.last_face_motion = {
@@ -3505,7 +3419,7 @@ def create_app(
     async def speech_upload(
         text: str = Form(...),
         reading: str | None = Form(None),
-        fps: float = Form(30),
+        fps: float = Form(30, gt=0),
         base_t: float | None = Form(None),
         audio: UploadFile = File(...),
     ):
@@ -3810,13 +3724,19 @@ def create_app(
         payload["emotion"] = request.emotion
         return payload
 
+    def known_session(session_id: str) -> SpeechSession:
+        session = server.sessions.get(session_id)
+        if session is None:  # e.g. the frontend still holds an id from before a restart
+            raise HTTPException(status_code=404, detail=f"Unknown speech session: {session_id}")
+        return session
+
     @app.get("/speech/timeline/{session_id}")
     async def speech_timeline(session_id: str):
-        return session_payload(server.sessions[session_id])
+        return session_payload(known_session(session_id))
 
     @app.get("/speech/audio/{session_id}")
     async def speech_audio(session_id: str):
-        audio_path = server.sessions[session_id].audio_path
+        audio_path = known_session(session_id).audio_path
         suffix = Path(audio_path).suffix.lower()
         media_type = "audio/wav"
         if suffix == ".mp3":
@@ -3835,6 +3755,7 @@ def create_app(
         gaze_roll: float | None = Query(None, ge=-20.0, le=20.0),
         mask: int = Query(0, ge=0, le=1),
     ):
+        known_session(session_id)
         started_at = time.perf_counter()
         jpg, render_ms, encode_ms = await server.render_session_frame(
             session_id,
@@ -3861,6 +3782,7 @@ def create_app(
         mask: int = Query(0, ge=0, le=1),
     ):
         # jpg 側と同じく mask を通す (可逆フレームでもサーバマスクを落とさない)。
+        known_session(session_id)
         started_at = time.perf_counter()
         png, render_ms, encode_ms = await server.render_session_frame(
             session_id,

@@ -24,7 +24,28 @@ class _FakeServer:
         _FakeServer.instances.append(self)
 
 
+class _SessionlessServer(_FakeServer):
+    sessions: dict = {}
+
+
 class CreateAppCharacterTests(unittest.TestCase):
+    def test_speech_routes_reject_unknown_session_and_zero_fps(self):
+        from fastapi.testclient import TestClient
+
+        before = (c._CHARACTER_NAME, c._DEFAULT_RESERVED_VIEWER_NAMES, cs.load_emotion_tts_style_config())
+        try:
+            with mock.patch.object(c, "ChatbotPortraitServer", _SessionlessServer):
+                client = TestClient(c.create_app(CHARACTER))
+            for url in ("/speech/timeline/missing", "/speech/audio/missing",
+                        "/speech/frame/missing.jpg", "/speech/frame/missing.png"):
+                self.assertEqual(client.get(url).status_code, 404, url)
+            r = client.post("/speech/upload", data={"text": "こんにちは", "fps": "0"},
+                            files={"audio": ("a.wav", b"RIFF", "audio/wav")})
+            self.assertEqual(r.status_code, 422)
+        finally:
+            c._CHARACTER_NAME, c._DEFAULT_RESERVED_VIEWER_NAMES = before[0], before[1]
+            cs._EMOTION_TTS_STYLE = before[2]
+
     def test_create_app_wires_character(self):
         before = (c._CHARACTER_NAME, c._DEFAULT_RESERVED_VIEWER_NAMES, cs.load_emotion_tts_style_config())
         try:

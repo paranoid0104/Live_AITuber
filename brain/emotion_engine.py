@@ -135,10 +135,6 @@ PLUTCHIK_EMOTIONS = [
     "surprise", "disgust", "trust", "anticipation",
 ]
 
-APT_MODES = [
-    "Normal", "Flow", "Excited", "Rage", "Fight", "Freeze", "Shutdown",
-]
-
 # 各モードでの能力修飾子 (c_cog, c_phy, c_ctrl) Normal=1.0 基準
 MODE_MODIFIERS = {
     "Normal":   (1.0, 1.0, 1.0),
@@ -504,8 +500,7 @@ class EmotionEngine:
             logger.warning(f"dt計算失敗、{DT_MIN}秒として扱う: {e}")
             return DT_MIN
 
-    def _step_apt(self, dt: float, force_normal_decay: bool = False,
-                  allow_enter_negative_mode: bool = True) -> tuple[str, bool]:
+    def _step_apt(self, dt: float, allow_enter_negative_mode: bool = True) -> tuple[str, bool]:
         """APT 状態を1ステップ進める。
 
         allow_enter_negative_mode:
@@ -854,12 +849,6 @@ class EmotionEngine:
             "c_phy": modifiers["c_phy"],
             "c_ctrl": modifiers["c_ctrl"],
         }
-
-    def get_summary(self) -> str:
-        """現在の感情を一言で要約 (デバッグ用)"""
-        ce = self.current_state["current_emotion"]
-        mode = self.current_state["mode"]
-        return f"{ce['primary']}({ce['intensity']:.2f}) [mode={mode}]"
 
 
 def summarize(engine: EmotionEngine) -> dict:

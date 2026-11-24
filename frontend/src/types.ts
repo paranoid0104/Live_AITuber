@@ -76,6 +76,8 @@ export type BroadcastComment = {
   received_at?: string
   timestamp?: number
   type?: string
+  // chat-reader が載せる直近のコメント (古い順、最後が最新)
+  recent?: BroadcastComment[]
 }
 
 // 視聴者レベルシステム用: Face-react に送る視聴者識別情報。

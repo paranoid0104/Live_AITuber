@@ -102,7 +102,7 @@ def create_app(
         label = emo.get("primary") if isinstance(emo.get("primary"), str) else "neutral"
         sec = emo.get("secondary") if isinstance(emo.get("secondary"), str) else None
         pol = parsed.get("input_polarity") if json_parsed else None
-        pol = pol if pol in _POLARITIES else "neutral"
+        pol = pol if isinstance(pol, str) and pol in _POLARITIES else "neutral"
         ev = parsed.get("event_summary") if json_parsed else None
         ev = ev[:80] if isinstance(ev, str) else ""
         u = engine.update_from_llm(label, _num(emo.get("intensity")), sec,
@@ -194,12 +194,12 @@ def create_app(
         if len(text) > PERSONA_MAX_CHARS:
             raise HTTPException(400, f"人格の設定は {PERSONA_MAX_CHARS} 文字までです")
         text += "\n"
-        path = state["character"].persona_path
-        if path:  # the persona file keeps the edit across restarts
-            tmp = path.with_name(path.name + ".tmp")
-            tmp.write_text(text, encoding="utf-8", newline="")  # keep LF on Windows
-            tmp.replace(path)
-        with lock:
+        with lock:  # one save at a time: they share the .tmp file
+            path = state["character"].persona_path
+            if path:  # the persona file keeps the edit across restarts
+                tmp = path.with_name(path.name + ".tmp")
+                tmp.write_text(text, encoding="utf-8", newline="")  # keep LF on Windows
+                tmp.replace(path)
             state["character"] = replace(state["character"], persona_text=text)
         return persona_info()
 

@@ -55,11 +55,6 @@ class FaceReactEyeDriver:
         """blend_params() / params_from_apt() の出力を渡す用。"""
         self.eye.set_params(params, immediate=immediate)
 
-    def set_base(self, x, y):
-        """視聴者やオブジェクトを見ている『目標視線』を pupil 単位で設定。
-        微動はこの上に加算される。"""
-        self.base_x, self.base_y = x, y
-
     # --- 内部: 固定ステップ積分 -------------------------------------
     def _advance(self, dt):
         self._acc += dt

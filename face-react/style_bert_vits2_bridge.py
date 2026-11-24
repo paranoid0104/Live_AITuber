@@ -123,6 +123,9 @@ class StyleBertBridgeHandler(BaseHTTPRequestHandler):
         except (json.JSONDecodeError, UnicodeDecodeError) as exc:
             self._send_json(400, {"error": f"Invalid JSON: {exc}"})
             return
+        if not isinstance(body, dict):
+            self._send_json(400, {"error": "Request body must be a JSON object"})
+            return
 
         text = str(body.get("text", "")).strip()
         if not text:

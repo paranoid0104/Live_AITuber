@@ -175,10 +175,6 @@ def extract_viseme_units_from_text(text: str, reading: str | None = None) -> lis
     return [make_viseme_unit("ん", source="nasal")]
 
 
-def extract_visemes_from_text(text: str, reading: str | None = None) -> list[str]:
-    return [unit["name"] for unit in extract_viseme_units_from_text(text=text, reading=reading)]
-
-
 def build_viseme_timeline(
     text: str,
     duration_ms: float,
@@ -344,10 +340,6 @@ def nasal_open_params(presets: dict[str, dict[str, float]] | None = None) -> dic
 
 def should_use_idle_avatar_for_viseme(viseme: str) -> bool:
     return False
-
-
-def params_at_time(timeline: list[dict], t_ms: float) -> dict:
-    return dict(timeline_item_at_time(timeline, t_ms)["params"])
 
 
 def timeline_item_at_time(timeline: list[dict], t_ms: float) -> dict:

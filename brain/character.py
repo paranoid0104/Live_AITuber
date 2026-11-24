@@ -26,9 +26,6 @@ class Character:
     voice: Voice
     persona_path: Path | None = None
 
-    def is_called(self, text: str) -> bool:
-        return any(n in text for n in self.call_names)
-
 
 def _path(base: Path, data: dict, key: str) -> Path:
     v = data.get(key)

@@ -44,13 +44,6 @@ def test_missing_voice(tmp_path):
         load_character(write_char(tmp_path))
 
 
-@pytest.mark.parametrize("name,text,expected", [("ユ", "ユさんこんにちは", True), ("ユイ+", "ユイ+ちゃん", True),
-                                                 ("ユイ", "こんにちは", False)])
-def test_is_called_plain_substring(tmp_path, name, text, expected):
-    c = load_character(write_char(tmp_path, name=name, voice={"model": "m"}))
-    assert c.is_called(text) is expected
-
-
 @pytest.mark.parametrize("extra,key", [
     ({"voice": {"model": "m", "speaker_id": "abc"}}, "voice.speaker_id"),
     ({"voice": {"model": "m", "speaker_id": [1]}}, "voice.speaker_id"),

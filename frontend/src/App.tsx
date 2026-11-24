@@ -70,7 +70,9 @@ import {
 import {
   shouldFireIdleSpeech, nextIdleSpeechThreshold, aptThresholdScale,
   } from './lib/idleSpeechGate'
-import { enqueueBroadcastComment, isPriorityComment, shouldInterruptPlayback } from './lib/broadcastQueue'
+import {
+  broadcastCommentKey, enqueueBroadcastComment, isPriorityComment, shouldInterruptPlayback, unseenBroadcastComments,
+} from './lib/broadcastQueue'
 import type { PlaybackKind } from './lib/broadcastQueue'
 import {
   normalizeLiveChatLayout, normalizeSpeechCardLayout, normalizeCommentCardLayout, normalizeFrontendSettings,
@@ -402,7 +404,7 @@ function App() {
   // このミラー ref 経由で呼び出す (playSessionRef と同じパターン)。
   const stopPlaybackRef = useRef<(() => void) | null>(null)
   const canvasSessionVersionRef = useRef(0)
-  const latestBroadcastCommentIdRef = useRef<string | null>(null)
+  const seenBroadcastCommentsRef = useRef<Set<string> | null>(null)
   const playingRef = useRef(false)
   // 現在再生中(mode='playing')の発話種別。chat=視聴者応答、monologue=自発発話(独り言/実況/broadcast_open)、
   // song=歌枠。コメント割り込み判定 (shouldInterruptPlayback) が monologue のみを対象にするために使う。
@@ -2428,35 +2430,35 @@ function App() {
       try {
         const payload = await requestJson<BroadcastLatestCommentPayload>(`/broadcast/latest-comment?_=${Date.now()}`)
         if (!active || !payload.comment) return
-        const comment = payload.comment
-        const messageText = (comment.message || '').trim()
-        if (!messageText) return
-        const commentId = comment.id || `${comment.timestamp || ''}-${messageText}`
-        if (!commentId || latestBroadcastCommentIdRef.current === commentId) return
-        latestBroadcastCommentIdRef.current = commentId
+        const { fresh, seen } = unseenBroadcastComments(payload.comment, seenBroadcastCommentsRef.current)
+        seenBroadcastCommentsRef.current = seen
+        for (const comment of fresh) {
+          const messageText = (comment.message || '').trim()
+          const commentId = broadcastCommentKey(comment)
 
-        const nextMessage: ChatMessage = {
-          role: 'user',
-          text: messageText,
-          authorName: comment.author_name || 'viewer',
-          avatarUrl: comment.author_image_url || undefined,
-          externalId: commentId,
-          at: timeFromIso(comment.received_at),
-        }
-
-        setBroadcastMessages((current) => {
-          if (current.some((message) => message.externalId === commentId)) return current
-          return [...current, nextMessage].slice(-12)
-        })
-        if (!isCanvasWindow) {
-          console.log('[broadcast-chat] enqueue:', messageText)
-          setBroadcastChatQueue((queue) => enqueueBroadcastComment(queue, {
+          const nextMessage: ChatMessage = {
+            role: 'user',
             text: messageText,
-            userId: comment.author_channel_id,
-            authorName: comment.author_name,
+            authorName: comment.author_name || 'viewer',
             avatarUrl: comment.author_image_url || undefined,
-            priority: isPriorityComment(messageText, character.callNames),
-          }))
+            externalId: commentId,
+            at: timeFromIso(comment.received_at),
+          }
+
+          setBroadcastMessages((current) => {
+            if (current.some((message) => message.externalId === commentId)) return current
+            return [...current, nextMessage].slice(-12)
+          })
+          if (!isCanvasWindow) {
+            console.log('[broadcast-chat] enqueue:', messageText)
+            setBroadcastChatQueue((queue) => enqueueBroadcastComment(queue, {
+              text: messageText,
+              userId: comment.author_channel_id,
+              authorName: comment.author_name,
+              avatarUrl: comment.author_image_url || undefined,
+              priority: isPriorityComment(messageText, character.callNames),
+            }))
+          }
         }
       } catch {
         // The broadcast reader may not be running yet.

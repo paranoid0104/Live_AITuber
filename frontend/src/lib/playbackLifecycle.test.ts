@@ -5,7 +5,6 @@ import {
   nextPlaybackAction,
   sessionDeadlineMs,
   sessionTotalSec,
-  shouldFinishOnAudioEnded,
 } from './playbackLifecycle'
 
 describe('sessionTotalSec', () => {
@@ -85,19 +84,5 @@ describe('nextPlaybackAction', () => {
 
   it('キューがあればストリーム受信中でも next を優先する', () => {
     expect(nextPlaybackAction({ queueLength: 1, streamInFlight: true })).toBe('next')
-  })
-})
-
-describe('shouldFinishOnAudioEnded', () => {
-  it('キューが空 かつ ストリーム未進行 の時だけ true', () => {
-    expect(shouldFinishOnAudioEnded({ queueLength: 0, streamInFlight: false })).toBe(true)
-  })
-
-  it('ストリーム受信中は終わらせない', () => {
-    expect(shouldFinishOnAudioEnded({ queueLength: 0, streamInFlight: true })).toBe(false)
-  })
-
-  it('キューが残っていれば終わらせない', () => {
-    expect(shouldFinishOnAudioEnded({ queueLength: 1, streamInFlight: false })).toBe(false)
   })
 })

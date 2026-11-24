@@ -89,11 +89,3 @@ export function nextPlaybackAction(input: PlaybackProgress): PlaybackAction {
   if (input.streamInFlight) return 'wait'
   return 'finish'
 }
-
-/**
- * audio の ended で再生を終わらせてよいか。
- * nextPlaybackAction の薄いラッパ (呼び出し側の意図が読めるように名前を分けている)。
- */
-export function shouldFinishOnAudioEnded(input: PlaybackProgress): boolean {
-  return nextPlaybackAction(input) === 'finish'
-}

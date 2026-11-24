@@ -89,18 +89,14 @@ class ActiveIdleEmotionCuriosityRegressionTests(unittest.TestCase):
     回帰テスト。
 
     current_emotion_scores() 自体は HTTP に依存するため、
-    tests/test_speech_emotion_override.py の ActiveIdleEmotionOverrideTests と
-    同じ流儀で c.current_emotion_scores を決定論的なダミーに差し替える。
+    c.current_emotion_scores を決定論的なダミーに差し替える。
     """
 
     def setUp(self):
         self._orig_current_emotion_scores = c.current_emotion_scores
-        self._orig_live_server_instance = c._LIVE_SERVER_INSTANCE
-        c._LIVE_SERVER_INSTANCE = None
 
     def tearDown(self):
         c.current_emotion_scores = self._orig_current_emotion_scores
-        c._LIVE_SERVER_INSTANCE = self._orig_live_server_instance
 
     def _stub_polled_scores(self, raw_discrete: dict) -> None:
         # current_emotion_scores() 本体が実際にキャッシュへ入れる直前に行う変換

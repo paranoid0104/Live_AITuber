@@ -1,7 +1,7 @@
 """感情基準ポーズ (EMOTION_BASE_POSE) の切替を時間ブレンドする EmotionPoseBlender と、
 idle_normal_params / speech_pose_params 等への base_pose 引数配線のテスト。
 
-背景: 発話は文ごとに set_speech_emotion_override で感情が瞬時に切り替わるため、
+背景: 発話で感情が切り替わると、
 直前の idle フレームと発話1フレーム目の間で基準ポーズ差が1フレームで跳んでいた
 (特に pupil_x はエンジンのブレンド対象外のため目立つ)。EmotionPoseBlender.tick() が
 返す「ブレンド中の基準ポーズ」を base_pose として各ポーズ関数に渡すことで、

@@ -38,13 +38,17 @@ const mergePatch = (current: JsonObject, patch: JsonObject): JsonObject => {
   return merged
 }
 
-const readRequestBody = (req: IncomingMessage) => new Promise<string>((resolve, reject) => {
-  let body = ''
-  req.on('data', (chunk) => {
-    body += chunk.toString()
-    if (body.length > 10 * 1024 * 1024) reject(new Error('Request body too large'))
+// Chunks are joined as bytes and decoded once: decoding each chunk breaks a UTF-8
+// character (Japanese is 3 bytes) that happens to straddle a chunk boundary.
+export const readRequestBody = (req: IncomingMessage) => new Promise<string>((resolve, reject) => {
+  const chunks: Buffer[] = []
+  let size = 0
+  req.on('data', (chunk: Buffer) => {
+    chunks.push(chunk)
+    size += chunk.length
+    if (size > 10 * 1024 * 1024) reject(new Error('Request body too large'))
   })
-  req.on('end', () => resolve(body))
+  req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
   req.on('error', reject)
 })
 

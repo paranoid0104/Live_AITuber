@@ -1,8 +1,25 @@
 // broadcast コメントキューの優先度付けと割り込み判定を行う純関数群。
 // App.tsx の broadcastChatQueue 周りから呼び出される想定で、副作用は一切持たない。
 
-import type { BroadcastChatItem } from '../types'
+import type { BroadcastChatItem, BroadcastComment } from '../types'
 import { isCalled } from './character'
+
+export const broadcastCommentKey = (comment: BroadcastComment): string =>
+  comment.id || `${comment.timestamp || ''}-${(comment.message || '').trim()}`
+
+// latest_comment.json の 1 回分から、まだ処理していないコメントを古い順に返す。
+// 1 秒のポーリングの間に複数届いても recent に全部載っているので取りこぼさない。
+// 最初の 1 回 (seen=null) は、開く前に溜まっていた分を拾わないよう最新の 1 件だけにする。
+export function unseenBroadcastComments(
+  latest: BroadcastComment,
+  seen: ReadonlySet<string> | null,
+): { fresh: BroadcastComment[]; seen: Set<string> } {
+  const items = latest.recent?.length ? latest.recent : [latest]
+  const keys = items.map(broadcastCommentKey)
+  const fresh = items.filter((comment, i) => (comment.message || '').trim()
+    && (seen ? !seen.has(keys[i]) : i === items.length - 1))
+  return { fresh, seen: new Set(keys) }
+}
 
 // コメント本文がキャラクターへの呼びかけかどうか (部分一致。判定は isCalled に委ねる)。
 export function isPriorityComment(text: string, callNames: string[]): boolean {

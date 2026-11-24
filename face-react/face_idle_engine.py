@@ -144,7 +144,6 @@ EMOTION_MOTION_PROFILES = {
         gaze_dist={"up": 0.30, "direct": 0.25, "wander": 0.25, "avert_down": 0.10, "avert_side": 0.10},
     ),
 }
-EMOTION_LABELS = tuple(key for key in EMOTION_MOTION_PROFILES if key != "normal")
 _SMOOTHED_PROFILE_KEYS = (
     "breath_period_mult",
     "breath_amp_mult",

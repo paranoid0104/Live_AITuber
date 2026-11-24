@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { enqueueBroadcastComment, isPriorityComment, shouldInterruptPlayback } from './broadcastQueue'
+import { enqueueBroadcastComment, isPriorityComment, shouldInterruptPlayback, unseenBroadcastComments } from './broadcastQueue'
 import type { BroadcastChatItem } from '../types'
 
 describe('isPriorityComment', () => {
@@ -126,4 +126,26 @@ describe('shouldInterruptPlayback', () => {
     expect(shouldInterruptPlayback(baseInput({ chatProcessing: true }))).toBe(false)
   })
 
+})
+
+describe('unseenBroadcastComments', () => {
+  const c = (id: string, message = id) => ({ id, message })
+
+  it('first poll takes only the newest comment', () => {
+    const { fresh } = unseenBroadcastComments({ ...c('b'), recent: [c('a'), c('b')] }, null)
+    expect(fresh.map((x) => x.id)).toEqual(['b'])
+  })
+
+  it('returns every comment that arrived between two polls, oldest first', () => {
+    const first = unseenBroadcastComments({ ...c('a'), recent: [c('a')] }, null)
+    const latest = { ...c('d'), recent: [c('a'), c('b'), c('c'), c('d')] }
+    const next = unseenBroadcastComments(latest, first.seen)
+    expect(next.fresh.map((x) => x.id)).toEqual(['b', 'c', 'd'])
+    expect(unseenBroadcastComments(latest, next.seen).fresh).toEqual([])
+  })
+
+  it('still reads an old single-comment file and skips empty messages', () => {
+    expect(unseenBroadcastComments(c('x'), new Set()).fresh.map((x) => x.id)).toEqual(['x'])
+    expect(unseenBroadcastComments(c('y', '  '), new Set()).fresh).toEqual([])
+  })
 })

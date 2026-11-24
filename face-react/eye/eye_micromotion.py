@@ -74,9 +74,8 @@ def params_from_apt(arousal, control, valence, aversion=0.0):
 
 
 class EyeMicroMotion:
-    def __init__(self, emotion="trust", px_per_arcmin=6.2, tremor=False, seed=None):
+    def __init__(self, emotion="trust", tremor=False, seed=None):
         self.rng = random.Random(seed)
-        self.px_per_arcmin = px_per_arcmin
         self.tremor = tremor
         self.t = 0.0
         # 内部状態
@@ -173,10 +172,6 @@ class EyeMicroMotion:
         self.blink = self.rng.random() < (BLINK0 * p["blink"]) * dt
 
         return self.dx + self.mx + tx, self.dy + self.my + ty   # arcmin
-
-    def update_px(self, dt):
-        gx, gy = self.update(dt)
-        return gx * self.px_per_arcmin, gy * self.px_per_arcmin
 
 
 if __name__ == "__main__":
