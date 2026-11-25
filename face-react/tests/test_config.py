@@ -11,9 +11,9 @@ from moviepy.editor import VideoFileClip
 from modules.utils.paths import *
 
 
-TEST_IMAGE_URL = "https://github.com/microsoft/onnxjs-demo/raw/master/src/assets/EmotionSampleImages/sad_baby.jpg"
 TEST_VIDEO_URL = "https://github.com/jhj0517/sample-medias/raw/master/vids/human-face/expression01_short.mp4"
-TEST_IMAGE_PATH = os.path.normpath(os.path.join(PROJECT_ROOT_DIR, "tests", "test.png"))
+# the bundled sample character's face (the upstream test image URL is gone)
+TEST_IMAGE_PATH = os.path.normpath(os.path.join(PROJECT_ROOT_DIR, "..", "characters", "sample", "face.png"))
 TEST_VIDEO_PATH = os.path.normpath(os.path.join(PROJECT_ROOT_DIR, "tests", "test_expression.mp4"))
 TEST_EXPRESSION_OUTPUT_PATH = os.path.normpath(os.path.join(PROJECT_ROOT_DIR, "tests", "edited_expression.png"))
 TEST_EXPRESSION_AAA = 100
@@ -34,8 +34,9 @@ def download_image(url, path):
 
 
 def are_images_different(image1_path: str, image2_path: str):
-    image1 = Image.open(image1_path)
-    image2 = Image.open(image2_path)
+    # the sample face is RGBA while the outputs are RGB; compare the colour only
+    image1 = Image.open(image1_path).convert("RGB")
+    image2 = Image.open(image2_path).convert("RGB")
 
     diff = ImageChops.difference(image1, image2)
 

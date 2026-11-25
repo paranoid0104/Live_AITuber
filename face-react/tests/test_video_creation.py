@@ -16,11 +16,6 @@ def test_video_creation(
     input_image: str,
     expression_video: str
 ):
-    if not os.path.exists(TEST_IMAGE_PATH):
-        download_image(
-            TEST_IMAGE_URL,
-            TEST_IMAGE_PATH
-        )
     if not os.path.exists(TEST_VIDEO_PATH):
         download_image(
             TEST_VIDEO_URL,

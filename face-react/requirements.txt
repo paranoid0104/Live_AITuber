@@ -34,7 +34,7 @@ g2p_en
 nltk
 pyyaml
 
-# Tests
+# Tests (pip install these to run tests/; the e2e ones need moviepy 1.x for moviepy.editor)
 # pytest
 # scikit-image
-# moviepy
+# moviepy<2

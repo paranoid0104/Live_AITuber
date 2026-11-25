@@ -15,3 +15,5 @@ tts_reading_suggestions.jsonl
 tts_reading_ignore.json
 viewers.db
 input_guard_model.json
+# downloaded by the LivePortrait e2e tests
+tests/test_expression.mp4

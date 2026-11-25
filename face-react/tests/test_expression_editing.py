@@ -16,11 +16,6 @@ def test_expression_editing(
     input_image: str,
     aaa: int
 ):
-    if not os.path.exists(TEST_IMAGE_PATH):
-        download_image(
-            TEST_IMAGE_URL,
-            TEST_IMAGE_PATH
-        )
 
     inferencer = LivePortraitInferencer()
 
