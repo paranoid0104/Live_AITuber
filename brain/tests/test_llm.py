@@ -84,6 +84,7 @@ def test_lmstudio_uses_local_server_and_first_chat_model(fake_openai):
     fake_openai.models = ["text-embedding-nomic-embed-text-v1.5", "google/gemma-4-e4b"]
     c = make_client("lmstudio", {"LMSTUDIO_API_KEY": "lm-studio"})
     assert fake_openai.init["base_url"] == "http://127.0.0.1:1234/v1" and c.model == ""
+    assert c.list_models() == ["google/gemma-4-e4b"]  # the frontend's model list skips embeddings too
     c.chat_json([{"role": "user", "content": "hi"}], schema={})
     assert c.model == "google/gemma-4-e4b" and fake_openai.calls[0]["model"] == "google/gemma-4-e4b"
     assert fake_openai.calls[0]["max_tokens"] == 2048  # room for a local model's thinking

@@ -98,19 +98,21 @@ class LLMClient:
         return LLMError(f"{self.provider} への{what}に失敗しました: {e}")
 
     def list_models(self) -> list[str]:
+        """Chat models only: embedding models (LM Studio, OpenAI) can't answer a chat."""
         try:
-            return [m.id for m in self._client.models.list().data]
+            ids = [m.id for m in self._client.models.list().data]
         except Exception as e:
             raise self._error("モデル一覧の取得", e) from e
+        return [i for i in ids if "embed" not in i.lower()]
 
     def _ensure_model(self) -> None:
         """An empty model (LM Studio) means the first chat model the server lists."""
         if self.model:
             return
-        chat = [m for m in self.list_models() if "embed" not in m.lower()]
-        if not chat:
+        models = self.list_models()
+        if not models:
             raise LLMError(f"{self.provider} にチャット用のモデルがありません")
-        self.model = chat[0]
+        self.model = models[0]
 
     def chat_json(self, messages: list[dict], schema: dict) -> LLMResult:
         self._ensure_model()
