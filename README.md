@@ -197,6 +197,12 @@ scripts\stop.bat
 
 **LM Studio** を使うと、API キーなしで手元の PC の LLM で動かせます。LM Studio でモデルをダウンロードし、Developer タブで Start Server を押して (既定は `http://127.0.0.1:1234`)、`.env` に `LMSTUDIO_API_KEY=lm-studio` と書きます。LM Studio で API トークンを必須にしていなければ、値は何でもかまいません。モデルは LM Studio にあるチャット用モデルの先頭が使われ、フロントのモデル選択で変えられます。ポートを変えた場合は `brain/providers.yaml` の `api_base` を直してください。この場合、チャットの文章は PC の外に送られません。
 
+LM Studio の LLM は、顔の生成・音声合成と同じ GPU の VRAM を使います。合計が VRAM に収まらないと、あふれた分がメインメモリに回って極端に遅くなります (実測: 12GB の GPU に顔・声・Gemma 4 E4B (6.3GB) を載せると、1 回の返事が単体の 1〜4 秒から 54 秒に)。次のどれかで収めてください。
+
+- GPU が 2 枚あるなら、LM Studio の設定 (Hardware) で、顔の生成に使っていない方の GPU を選ぶ
+- もっと小さいモデルや、量子化のビットが少ないモデルを選ぶ
+- LM Studio で GPU に載せる層を減らす (GPU Offload)。CPU で動く分は遅くなりますが、VRAM からあふれた状態よりは速いことが多いです
+
 API キーは `.env` だけに書き、Git にコミットしたりチャットに貼ったりしないでください。
 
 ## プライバシーとトラブルシューティング
