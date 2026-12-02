@@ -27,6 +27,7 @@ class _Handle:
         self.content = '{"response": "ok"}'
         self.calls: list[dict] = []
         self.init: dict = {}
+        self.models = ["m1", "m2"]
 
     def reject(self, fmt):
         self.rejected.add(fmt)
@@ -44,7 +45,7 @@ def fake_openai(monkeypatch):
             h.init = kw
             h.calls = []
             self.chat = NS(completions=NS(create=self._create))
-            self.models = NS(list=lambda: NS(data=[NS(id="m1"), NS(id="m2")]))
+            self.models = NS(list=lambda: NS(data=[NS(id=m) for m in h.models]))
 
         def _create(self, **params):
             h.calls.append(params)
@@ -74,9 +75,26 @@ def test_make_client_unknown_name():
         make_client("nope", {})
 
 
-def test_no_local_backends():
+def test_provider_order():
     assert not {"local", "vllm", "sft", "runpod"} & set(PROVIDERS)
-    assert list(PROVIDERS) == ["openrouter", "openai", "anthropic", "xai", "sakura"]
+    assert list(PROVIDERS) == ["openrouter", "openai", "anthropic", "xai", "sakura", "lmstudio"]
+
+
+def test_lmstudio_uses_local_server_and_first_chat_model(fake_openai):
+    fake_openai.models = ["text-embedding-nomic-embed-text-v1.5", "google/gemma-4-e4b"]
+    c = make_client("lmstudio", {"LMSTUDIO_API_KEY": "lm-studio"})
+    assert fake_openai.init["base_url"] == "http://127.0.0.1:1234/v1" and c.model == ""
+    c.chat_json([{"role": "user", "content": "hi"}], schema={})
+    assert c.model == "google/gemma-4-e4b" and fake_openai.calls[0]["model"] == "google/gemma-4-e4b"
+    assert fake_openai.calls[0]["max_tokens"] == 2048  # room for a local model's thinking
+
+
+def test_lmstudio_without_chat_model_is_llm_error(fake_openai):
+    fake_openai.models = ["text-embedding-nomic-embed-text-v1.5"]
+    c = make_client("lmstudio", {"LMSTUDIO_API_KEY": "lm-studio"})
+    with pytest.raises(LLMError, match="lmstudio"):
+        c.chat_json([{"role": "user", "content": "hi"}], schema={})
+    assert fake_openai.calls == []
 
 
 @pytest.mark.parametrize("raw,ok", [('{"response":"やあ"}', True), ('```json\n{"response":"やあ"}\n```', True),

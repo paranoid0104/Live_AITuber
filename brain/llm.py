@@ -1,4 +1,4 @@
-"""Provider LLM clients (OpenAI-compatible APIs and Anthropic). No local models."""
+"""Provider LLM clients (OpenAI-compatible APIs, incl. a local LM Studio server, and Anthropic)."""
 import json
 import re
 from dataclasses import dataclass
@@ -30,6 +30,7 @@ class ProviderSpec:
     supports_penalties: bool
     max_tokens_param: str
     kind: Literal["openai", "anthropic"]
+    max_tokens: int = MAX_TOKENS
 
 
 @dataclass
@@ -102,7 +103,17 @@ class LLMClient:
         except Exception as e:
             raise self._error("モデル一覧の取得", e) from e
 
+    def _ensure_model(self) -> None:
+        """An empty model (LM Studio) means the first chat model the server lists."""
+        if self.model:
+            return
+        chat = [m for m in self.list_models() if "embed" not in m.lower()]
+        if not chat:
+            raise LLMError(f"{self.provider} にチャット用のモデルがありません")
+        self.model = chat[0]
+
     def chat_json(self, messages: list[dict], schema: dict) -> LLMResult:
+        self._ensure_model()
         try:
             if self.spec.kind == "anthropic":
                 return self._chat_anthropic(messages)
@@ -112,7 +123,7 @@ class LLMClient:
 
     def _chat_openai(self, messages: list[dict], schema: dict) -> LLMResult:
         s = self.spec
-        params = {"model": self.model, "messages": messages, s.max_tokens_param: MAX_TOKENS}
+        params = {"model": self.model, "messages": messages, s.max_tokens_param: s.max_tokens}
         if s.supports_temperature:
             params["temperature"] = TEMPERATURE
             params["top_p"] = TOP_P
@@ -141,7 +152,7 @@ class LLMClient:
     def _chat_anthropic(self, messages: list[dict]) -> LLMResult:
         system = "\n\n".join(m.get("content") or "" for m in messages if m.get("role") == "system")
         messages = [m for m in messages if m.get("role") != "system"]
-        params = {"model": self.model, "max_tokens": MAX_TOKENS, "messages": messages}
+        params = {"model": self.model, "max_tokens": self.spec.max_tokens, "messages": messages}
         if system:
             params["system"] = system
         if self.spec.supports_temperature:

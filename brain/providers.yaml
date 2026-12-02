@@ -40,3 +40,17 @@ sakura:
   supports_json_schema: true
   supports_temperature: true
   supports_penalties: false
+# Local LM Studio server (Developer tab -> Start Server). LM Studio ignores the key unless
+# "Require API token" is on, so any value in LMSTUDIO_API_KEY enables it. An empty model
+# means "the first chat model LM Studio lists"; pick another from the frontend.
+# Local models such as Gemma 4 often think (~1000 tokens) before the JSON, and tokens are
+# free locally, so the budget is far above the default 300.
+lmstudio:
+  kind: openai
+  api_base: http://127.0.0.1:1234/v1
+  key_env: LMSTUDIO_API_KEY
+  model: ""
+  max_tokens: 2048
+  supports_json_schema: true
+  supports_temperature: true
+  supports_penalties: false

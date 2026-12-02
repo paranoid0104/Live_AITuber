@@ -121,6 +121,7 @@ const LLM_BACKEND_LABELS: Record<string, string> = {
   anthropic: 'Anthropic',
   xai: 'xAI',
   sakura: 'Sakura',
+  lmstudio: 'LM Studio',
 }
 
 

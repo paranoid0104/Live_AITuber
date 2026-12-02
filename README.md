@@ -192,7 +192,10 @@ scripts\stop.bat
 | Anthropic | `ANTHROPIC_API_KEY` |
 | xAI | `XAI_API_KEY` |
 | さくら AI | `SAKURA_AI_API_KEY` |
+| LM Studio (ローカル) | `LMSTUDIO_API_KEY` |
 | (YouTube コメント読み取り) | `YOUTUBE_API_KEY` と `YOUTUBE_CHANNEL` |
+
+**LM Studio** を使うと、API キーなしで手元の PC の LLM で動かせます。LM Studio でモデルをダウンロードし、Developer タブで Start Server を押して (既定は `http://127.0.0.1:1234`)、`.env` に `LMSTUDIO_API_KEY=lm-studio` と書きます。LM Studio で API トークンを必須にしていなければ、値は何でもかまいません。モデルは LM Studio にあるチャット用モデルの先頭が使われ、フロントのモデル選択で変えられます。ポートを変えた場合は `brain/providers.yaml` の `api_base` を直してください。この場合、チャットの文章は PC の外に送られません。
 
 API キーは `.env` だけに書き、Git にコミットしたりチャットに貼ったりしないでください。
 
