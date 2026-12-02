@@ -195,7 +195,7 @@ scripts\stop.bat
 | LM Studio (ローカル) | `LMSTUDIO_API_KEY` |
 | (YouTube コメント読み取り) | `YOUTUBE_API_KEY` と `YOUTUBE_CHANNEL` |
 
-**LM Studio** を使うと、API キーなしで手元の PC の LLM で動かせます。LM Studio でモデルをダウンロードし、Developer タブで Start Server を押して (既定は `http://127.0.0.1:1234`)、`.env` に `LMSTUDIO_API_KEY=lm-studio` と書きます。LM Studio で API トークンを必須にしていなければ、値は何でもかまいません。モデルは LM Studio にあるチャット用モデルの先頭が使われ、フロントのモデル選択で変えられます。ポートを変えた場合は `brain/providers.yaml` の `api_base` を直してください。この場合、チャットの文章は PC の外に送られません。
+**LM Studio** を使うと、API キーなしで手元の PC の LLM で動かせます。LM Studio でモデルをダウンロードし、Developer タブで Start Server を押して (既定は `http://127.0.0.1:1234`)、`.env` に `LMSTUDIO_API_KEY=lm-studio` と書きます。LM Studio で API トークンを必須にしていなければ、値は何でもかまいません。必須にしている場合は、LM Studio で発行した API トークンをそのまま書きます (モデル名などを書くと 401 で拒否されます)。モデルは LM Studio にあるチャット用モデルの先頭が使われ、フロントのモデル選択で変えられます。ポートを変えた場合は `brain/providers.yaml` の `api_base` を直してください。この場合、チャットの文章は PC の外に送られません。
 
 LM Studio の LLM は、顔の生成・音声合成と同じ GPU の VRAM を使います。合計が VRAM に収まらないと、あふれた分がメインメモリに回って極端に遅くなります (実測: 12GB の GPU に顔・声・Gemma 4 E4B (6.3GB) を載せると、1 回の返事が単体の 1〜4 秒から 54 秒に)。次のどれかで収めてください。
 
