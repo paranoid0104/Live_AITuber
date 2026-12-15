@@ -216,7 +216,6 @@ export type ThemeColors = {
   primary: string
   pink: string
   cyan: string
-  blue: string
   text: string
   canvasBackground: string
   liveChatBackground: string
@@ -233,7 +232,6 @@ export type ThemeColors = {
   speechBackground: string
   speechText: string
   speechOutline: string
-  topicText: string
 }
 export type ChromaSettings = {
   enabled: boolean
@@ -260,8 +258,6 @@ export type CommentCardLayout = LiveChatLayout & {
 }
 export type FrontendSettings = {
   background: CanvasBackground
-  moodText: string
-  topicText: string
   starParticlesEnabled: boolean
   gazeMode: GazeMode
   gazePointer: GazePointer

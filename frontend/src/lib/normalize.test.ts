@@ -23,8 +23,8 @@ describe('normalizeFrontendSettings basic fields', () => {
   it('returns exactly the display fields the settings store knows', () => {
     expect(Object.keys(normalizeFrontendSettings({})).sort()).toEqual([
       'autoIdleSpeech', 'background', 'cardStyle', 'chroma', 'commentCardLayout', 'faceCrossfade', 'gazeMode', 'gazePointer', 'gazeRoll',
-      'liveChatLayout', 'losslessFrames', 'mirrorAvatar', 'moodText', 'speechCardLayout', 'starParticlesEnabled',
-      'themeColors', 'topicText', 'voiceVolume',
+      'liveChatLayout', 'losslessFrames', 'mirrorAvatar', 'speechCardLayout', 'starParticlesEnabled',
+      'themeColors', 'voiceVolume',
     ])
   })
 })

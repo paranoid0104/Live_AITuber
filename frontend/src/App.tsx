@@ -36,7 +36,7 @@ import type {
 import {
   starParticlesFps, speechFps, canvasWidth, canvasHeight, isPortraitCanvas, canvasBroadcastChannelName, portraitProcessSize, defaultTopColor,
   accentPurple, idleOverrideOptions,
-  visemeOrder, mouthParamKeys, mouthParamLimits, moodTextStorageKey, topicTextStorageKey, minSettingsPaneWidth, maxSettingsPaneWidth,
+  visemeOrder, mouthParamKeys, mouthParamLimits, minSettingsPaneWidth, maxSettingsPaneWidth,
   defaultThemeColors, defaultChromaSettings, plutchikEmotions,
   defaultLiveChatLayout, defaultSpeechCardLayout, defaultCommentCardLayout, themeColorFields, cardColorFields,
   cardLabels, cardStyleOptions, canvasOrientation, followsSceneOrientation, canvasOrientationUrl, type CanvasOrientation,
@@ -53,7 +53,7 @@ import {
 } from './lib/speechPlayback'
 import { audioStartDelayMs, nextPlaybackAction, sessionDeadlineMs } from './lib/playbackLifecycle'
 import {
-  loadStoredBackground, saveStoredBackground, saveStoredText, loadStoredThemeColors, saveStoredThemeColors,
+  loadStoredBackground, saveStoredBackground, loadStoredThemeColors, saveStoredThemeColors,
   loadStoredLiveChatLayout, saveStoredLiveChatLayout, loadStoredSpeechCardLayout,
   saveStoredSpeechCardLayout, loadStoredCommentCardLayout, saveStoredCommentCardLayout,
   loadStoredPortraitTransform, saveStoredPortraitTransform,
@@ -83,7 +83,6 @@ import {
   drawAiriWaveBackground, fillGingham, drawStarParticles, visibleSpeechText, drawGazePointer,
   drawSpeechCaption, cutePopScale, drawPortraitImage, applySoftWhiteKey, applyServerAlphaMask,
 } from './lib/canvasDraw'
-import { useMoodAndTopic } from './hooks/useMoodAndTopic'
 import { useIdleOverride } from './hooks/useIdleOverride'
 import { useDictionary } from './hooks/useDictionary'
 import { useViewers, viewerKey } from './hooks/useViewers'
@@ -271,7 +270,6 @@ function App() {
   const [starParticlesEnabled, setStarParticlesEnabled] = useState(() => loadStoredStarParticlesEnabled())
   const [showStarFps, setShowStarFps] = useState(() => loadStoredShowStarFps())
   const [starFps, setStarFps] = useState(0)
-  const { moodText, setMoodText, topicText, setTopicText } = useMoodAndTopic()
   // 無音時の自動自発発話 (auto idle speech) の設定。localStorage に永続化。
   const [autoIdleSpeechEnabled, setAutoIdleSpeechEnabled] = useState(() => loadStoredAutoIdleSpeech().enabled)
   const [autoIdleSpeechSilenceSec, setAutoIdleSpeechSilenceSec] = useState(() => loadStoredAutoIdleSpeech().silenceSec)
@@ -385,8 +383,6 @@ function App() {
   const gazeSmoothedRef = useRef({ x: 0, y: 0 })
   const frontendSettingsRef = useRef<FrontendSettings>({
     background: initialBackground,
-    moodText,
-    topicText,
     starParticlesEnabled,
     gazeMode,
     gazePointer,
@@ -489,19 +485,10 @@ function App() {
     | null
   >(null)
 
-  const aiStatusLabel = useMemo(() => {
-    if (mode === 'lmstudio') return 'Thinking... ♡'
-    if (mode === 'tts') return 'Speaking ♪'
-    if (mode === 'playing') return 'Speaking ♪'
-    if (mode === 'error') return 'Error'
-    return 'Listening...'
-  }, [mode])
-  const isSpeakingStatus = aiStatusLabel === 'Speaking ♪'
   const canvasThemeStyle = useMemo(() => ({
     '--app-pri': themeColors.primary,
     '--app-pink': themeColors.pink,
     '--app-cyan': themeColors.cyan,
-    '--app-blue': themeColors.blue,
     '--app-text': themeColors.text,
     '--app-glass': hexToRgba(themeColors.primary, 0.24),
     '--app-border': hexToRgba(themeColors.primary, 0.4),
@@ -511,7 +498,6 @@ function App() {
     '--app-chat-user': themeColors.liveChatUser,
     '--app-chat-user-card': themeColors.liveChatUserCard,
     '--app-chat-user-text': themeColors.liveChatUserText,
-    '--app-topic-text': themeColors.topicText,
     '--app-comment-text': themeColors.commentText,
     '--app-comment-outline': themeColors.commentOutline,
     '--app-comment-author-outline': themeColors.commentAuthorOutline,
@@ -588,8 +574,6 @@ function App() {
         url: backgroundUrl,
         color: backgroundSampleColor,
       },
-      moodText,
-      topicText,
       starParticlesEnabled,
       gazeMode,
       gazePointer,
@@ -619,8 +603,6 @@ function App() {
     const patch = createMergePatch(frontendSettingsRef.current as unknown as JsonObject, settings as unknown as JsonObject)
     frontendSettingsRef.current = settings
     saveStoredBackground(settings.background)
-    saveStoredText(moodTextStorageKey, settings.moodText)
-    saveStoredText(topicTextStorageKey, settings.topicText)
     saveStoredThemeColors(settings.themeColors)
     saveStoredLiveChatLayout(settings.liveChatLayout)
     saveStoredSpeechCardLayout(settings.speechCardLayout)
@@ -663,12 +645,10 @@ function App() {
     gazeRoll,
     isCanvasWindow,
     liveChatLayout,
-    moodText,
     speechCardLayout,
     commentCardLayout,
     starParticlesEnabled,
     themeColors,
-    topicText,
     faceCrossfade,
     voiceVolume,
     losslessFrames,
@@ -772,8 +752,6 @@ function App() {
       setBackgroundName(normalized.background.name)
       setBackgroundUrl(normalized.background.url)
       setBackgroundSampleColor(normalized.background.color || defaultTopColor)
-      setMoodText(normalized.moodText)
-      setTopicText(normalized.topicText)
       setStarParticlesEnabled(normalized.starParticlesEnabled)
       setGazeMode(normalized.gazeMode)
       setGazePointer(normalized.gazePointer)
@@ -841,7 +819,7 @@ function App() {
       active = false
       window.clearInterval(timer)
     }
-  }, [isCanvasWindow, setMoodText, setTopicText])
+  }, [isCanvasWindow])
 
   const loadHealth = useCallback(async () => {
     try {
@@ -2373,8 +2351,6 @@ function App() {
     setBackgroundName(normalized.background.name)
     setBackgroundUrl(normalized.background.url)
     setBackgroundSampleColor(normalized.background.color || defaultTopColor)
-    setMoodText(normalized.moodText)
-    setTopicText(normalized.topicText)
     setStarParticlesEnabled(normalized.starParticlesEnabled)
     setGazeMode(normalized.gazeMode)
     setGazePointer(normalized.gazePointer)
@@ -2398,7 +2374,7 @@ function App() {
     setAutoIdleSpeechEnabled(normalized.autoIdleSpeech.enabled)
     setAutoIdleSpeechSilenceSec(normalized.autoIdleSpeech.silenceSec)
     setBackgroundVersion((version) => version + 1)
-  }, [setMoodText, setTopicText])
+  }, [])
 
   const applyPortraitTransform = useCallback((raw: Parameters<typeof normalizePortraitTransform>[0]) => {
     const normalized = normalizePortraitTransform(raw)
@@ -2792,34 +2768,6 @@ function App() {
                 </div>
               </section>
             </div>
-            <div className="streamStatusDeck" aria-hidden="true">
-                <div className="streamStatus mood">
-                  <div className="statusIcon">♪</div>
-                  <div>
-                    <span>{labels.mood}</span>
-                    <strong>{moodText}</strong>
-                  </div>
-                </div>
-                <div className="streamStatus topic">
-                  <div className="statusIcon">☆</div>
-                  <div>
-                    <span>{labels.topic}</span>
-                    <strong>{topicText}</strong>
-                  </div>
-                </div>
-                <div className="streamStatus ai">
-                  <div className="statusIcon">❤</div>
-                  <div>
-                    <span>{labels.aiStatus(character.name)}</span>
-                    <strong>{aiStatusLabel}</strong>
-                  </div>
-                </div>
-              </div>
-            <div className={`audioBars${isSpeakingStatus ? ' isActive' : ''}`} aria-hidden="true">
-              {Array.from({ length: 24 }, (_, index) => (
-                <span key={index} style={{ '--bar-height': `${14 + (index % 6) * 6}px`, '--bar-delay': `${index * 0.06}s` } as CSSProperties} />
-              ))}
-            </div>
             <div className="canvasUtilityButtons">
               <button
                 type="button"
@@ -2904,16 +2852,8 @@ function App() {
         <div className={`panel speechTopicsPanel${tabHidden('broadcast')}`}>
           <div className="panelTitle">
             <MessageSquare size={18} />
-            Speech &amp; Topics
+            独り言
           </div>
-          <label className="fieldRow debugTextField">
-            <span>MOOD</span>
-            <input type="text" value={moodText} onChange={(event) => setMoodText(event.target.value)} />
-          </label>
-          <label className="fieldRow debugTextField">
-            <span>TOPIC</span>
-            <input type="text" value={topicText} onChange={(event) => setTopicText(event.target.value)} />
-          </label>
           <div className="fieldRow debugTextField" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <label className="toggleRow" style={{ margin: 0, flex: '0 0 auto', gridTemplateColumns: 'auto auto' }}>
               <input

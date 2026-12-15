@@ -114,8 +114,6 @@ export const portraitTransformStorageKey = 'app.portrait-transform'
 export const gazePointerStorageKey = 'app.gaze-pointer'
 export const gazeModeStorageKey = 'app.gaze-mode'
 export const gazeRollStorageKey = 'app.gaze-roll'
-export const moodTextStorageKey = 'app.mood-text'
-export const topicTextStorageKey = 'app.topic-text'
 export const themeColorsStorageKey = 'app.theme-colors'
 export const liveChatLayoutStorageKey = 'app.live-chat-layout'
 export const speechCardLayoutStorageKey = 'app.speech-card-layout'
@@ -137,7 +135,6 @@ export const defaultThemeColors: ThemeColors = {
   primary: '#7c3aed',
   pink: '#f472b6',
   cyan: '#22d3ee',
-  blue: '#818cf8',
   text: '#f0eaff',
   canvasBackground: '#ffffff',
   liveChatBackground: '#fff0fe',
@@ -155,7 +152,6 @@ export const defaultThemeColors: ThemeColors = {
   speechBackground: '#ffffff',
   speechText: '#111827',
   speechOutline: '#ffffff',
-  topicText: '#22d3ee',
 }
 export const defaultChromaSettings: ChromaSettings = {
   enabled: true,
@@ -206,17 +202,14 @@ export const cardStyleOptions: ReadonlyArray<{ value: CardStyle; label: string }
 export const cardLabels: Record<CardStyle, {
   liveChat: string; user: string; noMessages: string
   comment: string; noComments: string
-  mood: string; topic: string; aiStatus: (name: string) => string
 }> = {
   default: {
     liveChat: 'LIVE CHAT', user: 'User', noMessages: 'No messages yet.',
     comment: 'COMMENT', noComments: 'No comments yet.',
-    mood: 'Mood', topic: 'Topic', aiStatus: (name) => name,
   },
   cute: {
     liveChat: 'らいぶちゃっと', user: 'ゆーざー', noMessages: 'まだ おはなしが ないよ',
     comment: 'こめんと', noComments: 'まだ こめんとが ないよ',
-    mood: 'きぶん', topic: 'わだい', aiStatus: (name) => `${name}の ようす`,
   },
 }
 // --- Settings panel tabs ---
@@ -233,10 +226,8 @@ export const themeColorFields: Array<{ key: ThemeColorKey; label: string }> = [
   { key: 'primary', label: 'Primary' },
   { key: 'pink', label: 'Pink' },
   { key: 'cyan', label: 'Cyan' },
-  { key: 'blue', label: 'Blue' },
   { key: 'text', label: 'Text' },
   { key: 'canvasBackground', label: 'Canvas BG' },
-  { key: 'topicText', label: 'Topic Text' },
 ]
 // 各カードの設定欄 (Live Chat / Comment Card / Speech Card) に出す色。
 export const cardColorFields: Record<'liveChat' | 'comment' | 'speech', Array<{ key: ThemeColorKey; label: string }>> = {

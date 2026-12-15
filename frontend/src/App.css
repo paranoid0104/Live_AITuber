@@ -89,7 +89,6 @@
   --app-pri: #7c3aed;
   --app-pink: #f472b6;
   --app-cyan: #22d3ee;
-  --app-blue: #818cf8;
   --app-text: #f0eaff;
   --app-glass: rgba(124, 58, 237, 0.24);
   --app-border: rgba(124, 58, 237, 0.4);
@@ -102,7 +101,6 @@
   --app-chat-user: #2e2a38;
   --app-chat-user-card: #22d3ee;
   --app-chat-user-text: #0f4f63;
-  --app-topic-text: #22d3ee;
   --airi-chat-font: "Nunito Variable", "Nunito", "Kiwi Maru", "Comfortaa Variable", "Comfortaa", "DM Sans Variable", "DM Sans", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   position: absolute;
   left: 50%;
@@ -1459,22 +1457,6 @@ input[type='text']:focus,
   border: 2px solid #f9a8d4;
 }
 
-.broadcastCommentItem header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 5px;
-  color: var(--app-topic-text);
-  font-size: 11px;
-  font-weight: 900;
-}
-
-.broadcastCommentItem time {
-  margin-left: auto;
-  color: rgba(46, 42, 56, 0.72);
-  font-size: 10px;
-}
-
 .broadcastCommentItem p {
   margin: 0;
   /* Outlined text: the stroke is drawn behind the fill so the text stays crisp. */
@@ -1492,119 +1474,6 @@ input[type='text']:focus,
 .broadcastCommentAuthor {
   -webkit-text-stroke: 3px var(--app-comment-author-outline);
   paint-order: stroke fill;
-}
-
-.streamStatusDeck {
-  position: absolute;
-  right: 24px;
-  /* Sit toward the top of the pink band, just below the purple divider line. */
-  bottom: 50px;
-  /* .portraitLayerCanvas (z2) より後ろに置く。 */
-  z-index: 1;
-  display: none; /* 配信画面には出さない。戻すときは flex にする。 */
-  flex-direction: column;
-  gap: 10px;
-  pointer-events: none;
-}
-
-.streamStatus {
-  width: 300px;
-  min-height: 60px;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 9px 12px;
-  border: 2px solid var(--app-border);
-  border-radius: 12px;
-  background: var(--app-glass);
-  color: var(--app-text);
-  backdrop-filter: blur(16px);
-  box-shadow: -12px 14px 28px rgba(86, 61, 124, 0.24);
-}
-
-.statusIcon {
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  border-radius: 10px;
-  font-size: 17px;
-  font-weight: 900;
-}
-
-.streamStatus span {
-  display: block;
-  color: var(--app-pri);
-  font-size: 9px;
-  letter-spacing: 1.1px;
-  text-transform: uppercase;
-}
-
-.streamStatus strong {
-  display: block;
-  margin-top: 2px;
-  overflow: hidden;
-  color: inherit;
-  font-size: 13px;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.streamStatus.mood .statusIcon {
-  background: rgba(244, 114, 182, 0.15);
-  color: var(--app-pink);
-}
-
-.streamStatus.mood strong {
-  color: var(--app-pink);
-}
-
-.streamStatus.topic .statusIcon {
-  background: rgba(34, 211, 238, 0.15);
-  color: var(--app-topic-text);
-}
-
-.streamStatus.topic strong {
-  color: var(--app-topic-text);
-}
-
-.streamStatus.ai .statusIcon {
-  background: rgba(129, 140, 248, 0.15);
-  color: var(--app-blue);
-}
-
-.streamStatus.ai strong {
-  color: var(--app-blue);
-}
-
-.audioBars {
-  position: absolute;
-  right: 24px;
-  bottom: 24px;
-  z-index: 2;
-  height: 50px;
-  display: none; /* 配信画面には出さない。戻すときは flex にする。 */
-  align-items: flex-end;
-  gap: 3px;
-  pointer-events: none;
-}
-
-.audioBars span {
-  width: 4px;
-  height: 8px;
-  border-radius: 4px;
-  background: linear-gradient(180deg, var(--app-pink), var(--app-pri));
-  opacity: 0.35;
-  animation: none;
-  animation-delay: var(--bar-delay);
-}
-
-.audioBars.isActive span {
-  opacity: 0.85;
-  animation: audioWave 0.8s ease-in-out infinite;
-  animation-delay: var(--bar-delay);
 }
 
 @keyframes spin {
@@ -1653,17 +1522,6 @@ input[type='text']:focus,
   }
 }
 
-@keyframes audioWave {
-  0%,
-  100% {
-    height: 8px;
-  }
-
-  50% {
-    height: var(--bar-height);
-  }
-}
-
 @media (max-width: 1180px) {
   .appShell.settingsOpen {
     grid-template-columns: minmax(0, 1fr) clamp(320px, 34vw, 400px);
@@ -1697,9 +1555,7 @@ input[type='text']:focus,
   }
 
   .appShell:not(.canvasWindow) .streamTopBar,
-  .appShell:not(.canvasWindow) .streamRightDeck,
-  .appShell:not(.canvasWindow) .streamStatusDeck,
-  .appShell:not(.canvasWindow) .audioBars {
+  .appShell:not(.canvasWindow) .streamRightDeck {
     display: none;
   }
 
@@ -1843,14 +1699,11 @@ input[type='text']:focus,
 /* --- カードのスタイル「かわいい」。ラベルはひらがな (constants.ts cardLabels)、見出しは丸ゴシックで角も丸く --- */
 
 .cardStyleCute .overlayHeader,
-.cardStyleCute .broadcastCommentHeader,
-.cardStyleCute .streamStatus span {
+.cardStyleCute .broadcastCommentHeader {
   font-family: "Kiwi Maru", "Zen Maru Gothic", sans-serif;
   letter-spacing: 1px;
   text-transform: none;
 }
-
-.cardStyleCute .streamStatus span { font-size: 12px; }
 
 .cardStyleCute .conversationOverlay,
 .cardStyleCute .broadcastCommentCard {
@@ -1892,8 +1745,7 @@ input[type='text']:focus,
 
 /* ぷっくりした影 (ぼかさないピンク) と、本文の邪魔にならない薄いドット柄。 */
 .cardStyleCute .messageList,
-.cardStyleCute .broadcastCommentCard,
-.cardStyleCute .streamStatus {
+.cardStyleCute .broadcastCommentCard {
   background-image: radial-gradient(rgba(244, 114, 182, 0.16) 2px, transparent 2.5px);
   background-size: 18px 18px;
   box-shadow: 0 6px 0 #fbcfe8;
@@ -1904,8 +1756,6 @@ input[type='text']:focus,
   border-top: 2px solid var(--app-border);
   border-radius: 28px;
 }
-
-.cardStyleCute .streamStatus { border-radius: 20px; }
 
 /* 新しいコメントが出る瞬間だけ 0.3 秒「ぽよん」。 */
 .cardStyleCute .broadcastCommentItem { animation: cutePop 0.3s ease-out; }

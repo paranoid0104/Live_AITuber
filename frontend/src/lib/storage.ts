@@ -53,20 +53,6 @@ export function saveStoredBackground(background: CanvasBackground) {
   window.localStorage.setItem(backgroundStorageKey, JSON.stringify(background))
 }
 
-export function loadStoredText(key: string, fallback: string) {
-  if (typeof window === 'undefined') return fallback
-  const stored = window.localStorage.getItem(key)
-  return stored === null ? fallback : stored
-}
-
-export function saveStoredText(key: string, value: string) {
-  if (typeof window === 'undefined') return
-  window.localStorage.setItem(key, value)
-}
-
-
-
-
 export function loadStoredThemeColors() {
   if (typeof window === 'undefined') return defaultThemeColors
   const stored = window.localStorage.getItem(themeColorsStorageKey)

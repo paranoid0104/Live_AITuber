@@ -135,8 +135,6 @@ export function normalizeFrontendSettings(settings: Partial<FrontendSettings>): 
       url: typeof background?.url === 'string' ? background.url : '',
       color: typeof background?.color === 'string' ? background.color : defaultTopColor,
     },
-    moodText: typeof settings.moodText === 'string' ? settings.moodText : 'わくわく',
-    topicText: typeof settings.topicText === 'string' ? settings.topicText : 'チャット雑談',
     starParticlesEnabled: typeof settings.starParticlesEnabled === 'boolean' ? settings.starParticlesEnabled : true,
     gazeMode: settings.gazeMode === 'idle' || settings.gazeMode === 'pointer' ? settings.gazeMode : defaultGazeMode,
     gazePointer: normalizeGazePointer(settings.gazePointer),
