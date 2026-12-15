@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest'
 
-import { applyServerAlphaMask, applySoftWhiteKey } from './canvasDraw'
+import { applyServerAlphaMask, applySoftWhiteKey, cutePopScale } from './canvasDraw'
 
 // Build a 1px RGBA buffer.
 function px(r: number, g: number, b: number, a = 255) {
   return new Uint8ClampedArray([r, g, b, a])
 }
+
+describe('cutePopScale', () => {
+  it('pops 0.9 -> 1.06 -> 1 and stays at 1 outside the 0.3 s window', () => {
+    expect(cutePopScale(0)).toBeCloseTo(0.9)
+    expect(cutePopScale(150)).toBeCloseTo(1.06)
+    for (const ms of [300, -1, Number.POSITIVE_INFINITY]) expect(cutePopScale(ms)).toBe(1)
+  })
+})
 
 describe('applySoftWhiteKey', () => {
   it('makes pure-white pixels fully transparent', () => {

@@ -1778,3 +1778,153 @@ input[type='text']:focus,
   font-size: 13px;
   line-height: 1.65;
 }
+
+/* --- 縦型 (1080x1920)。.cardsFront は縦型の canvasStage にだけ付く --- */
+
+/* 画面が狭くキャラとカードが重なるので、カードをすべてキャラ (z2) より手前へ。字幕 z6 よりは下。 */
+.canvasStage.cardsFront .streamTopBar,
+.canvasStage.cardsFront .conversationOverlay,
+.canvasStage.cardsFront .streamRightDeck {
+  z-index: 5;
+}
+
+.canvasStage.cardsFront .canvasUtilityButtons {
+  /* 帯の上端ぴったりではライブチャット (y 1300〜) に重なるので、その上に出す。 */
+  top: 1216px;
+  z-index: 7;
+}
+
+/* Mood / Topic / 状態の 3 枚と音声バーは、ライブチャットと場所を取り合うので出さない。 */
+.canvasStage.cardsFront .streamStatusDeck,
+.canvasStage.cardsFront .audioBars {
+  display: none;
+}
+
+.canvasStage.cardsFront .streamPill {
+  min-height: 44px;
+  gap: 9px;
+  padding: 10px 16px;
+  font-size: 17px;
+}
+
+/* ライブチャットの文字は横型の約 2 倍 (本文は portraitChatFontSize が決める)。 */
+.canvasStage.cardsFront .overlayHeader { font-size: 26px; }
+.canvasStage.cardsFront .overlayHeader svg { width: 32px; height: 32px; }
+.canvasStage.cardsFront .messageList { gap: 12px; font-size: 32px; }
+.canvasStage.cardsFront .message header { font-size: 24px; }
+.canvasStage.cardsFront .message time { font-size: 20px; }
+.canvasStage.cardsFront .messageAvatar { width: 48px; height: 48px; font-size: 24px; }
+.canvasStage.cardsFront .broadcastCommentHeader { font-size: 20px; }
+.canvasStage.cardsFront .broadcastCommentItem p { font-size: 26px; }
+.canvasStage.cardsFront .broadcastCommentItem p,
+.canvasStage.cardsFront .broadcastCommentAuthor {
+  color: #333333;
+  -webkit-text-stroke: 3px #ffffff;
+}
+.canvasStage.cardsFront .broadcastCommentAvatar { width: 40px; height: 40px; }
+
+/* キャラは左寄せ、視聴者は右寄せ (アイコンも右)。 */
+.canvasStage.cardsFront .message { max-width: 85%; }
+.canvasStage.cardsFront .message p { padding-left: 60px; }
+
+.canvasStage.cardsFront .message.ai {
+  align-self: flex-start;
+  border-top-left-radius: 4px;
+}
+
+.canvasStage.cardsFront .message.user {
+  align-self: flex-end;
+  border-top-right-radius: 4px;
+}
+
+.canvasStage.cardsFront .message.user header { flex-direction: row-reverse; }
+
+.canvasStage.cardsFront .message.user time {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+.canvasStage.cardsFront .message.user p {
+  padding-left: 0;
+  padding-right: 60px;
+}
+
+/* --- カードのスタイル「かわいい」。ラベルはひらがな (constants.ts cardLabels)、見出しは丸ゴシックで角も丸く --- */
+
+.cardStyleCute .overlayHeader,
+.cardStyleCute .broadcastCommentHeader,
+.cardStyleCute .streamStatus span {
+  font-family: "Kiwi Maru", "Zen Maru Gothic", sans-serif;
+  letter-spacing: 1px;
+  text-transform: none;
+}
+
+.cardStyleCute .streamStatus span { font-size: 12px; }
+
+.cardStyleCute .conversationOverlay,
+.cardStyleCute .broadcastCommentCard {
+  border-radius: 28px;
+}
+
+/* 見出しはマスキングテープ: 半透明のピンクを少し傾けて、カードの上辺に貼ったように見せる。 */
+.cardStyleCute .overlayHeader,
+.cardStyleCute .broadcastCommentHeader {
+  position: relative;
+  z-index: 1;
+  justify-self: start;
+  width: fit-content;
+  padding: 5px 16px;
+  border: none;
+  border-radius: 3px;
+  background: rgba(251, 207, 232, 0.85);
+  color: #b0306f;
+  font-size: 20px;
+  transform: rotate(-2deg);
+  backdrop-filter: none;
+  box-shadow: 0 2px 4px rgba(86, 61, 124, 0.18);
+}
+
+.cardStyleCute .overlayHeader svg,
+.cardStyleCute .broadcastCommentHeader svg {
+  color: var(--app-pri);
+}
+
+/* ライブチャットはテープをリストの上辺に半分かぶせる (リスト側に上の枠線と角丸を戻す)。 */
+.cardStyleCute .overlayHeader { margin: 0 0 -14px 18px; }
+.cardStyleCute .canvasStage.cardsFront .overlayHeader { font-size: 40px; }
+.cardStyleCute .canvasStage.cardsFront .broadcastCommentHeader { font-size: 28px; }
+
+.cardStyleCute .conversationOverlay {
+  overflow: visible;
+  box-shadow: none;
+}
+
+/* ぷっくりした影 (ぼかさないピンク) と、本文の邪魔にならない薄いドット柄。 */
+.cardStyleCute .messageList,
+.cardStyleCute .broadcastCommentCard,
+.cardStyleCute .streamStatus {
+  background-image: radial-gradient(rgba(244, 114, 182, 0.16) 2px, transparent 2.5px);
+  background-size: 18px 18px;
+  box-shadow: 0 6px 0 #fbcfe8;
+}
+
+.cardStyleCute .messageList {
+  padding-top: 24px;
+  border-top: 2px solid var(--app-border);
+  border-radius: 28px;
+}
+
+.cardStyleCute .streamStatus { border-radius: 20px; }
+
+/* 新しいコメントが出る瞬間だけ 0.3 秒「ぽよん」。 */
+.cardStyleCute .broadcastCommentItem { animation: cutePop 0.3s ease-out; }
+
+@keyframes cutePop {
+  0% { transform: scale(0.9); }
+  50% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cardStyleCute .broadcastCommentItem { animation: none; }
+}

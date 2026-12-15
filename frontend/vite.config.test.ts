@@ -2,7 +2,14 @@ import { EventEmitter } from 'node:events'
 import type { IncomingMessage } from 'node:http'
 import { describe, expect, it } from 'vitest'
 
-import { readRequestBody } from './vite.config'
+import { portraitSeed, readRequestBody } from './vite.config'
+
+describe('portraitSeed', () => {
+  it('carries the look over but not the landscape positions', () => {
+    expect(portraitSeed({ voiceVolume: 35, cardStyle: 'cute', liveChatLayout: {}, speechCardLayout: {}, commentCardLayout: {}, gazePointer: {} }))
+      .toEqual({ voiceVolume: 35, cardStyle: 'cute' })
+  })
+})
 
 describe('readRequestBody', () => {
   it('keeps a Japanese character that is split across two chunks', async () => {

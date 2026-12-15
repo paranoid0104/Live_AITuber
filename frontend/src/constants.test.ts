@@ -38,7 +38,7 @@ describe('canvas orientation', () => {
   it('pins the exact landscape and portrait layout default values', async () => {
     const c = await import('./constants')
     expect(c.portraitLayoutDefaults).toEqual({
-      liveChatLayout: { x: 24, y: 400, width: 500, height: 460 },
+      liveChatLayout: { x: 24, y: 1300, width: 1032, height: 460 },
       speechCardLayout: { x: 40, y: 1660, width: 1000, height: 218, alpha: 0.88 },
       commentCardLayout: { x: 24, y: 84, width: 1032, height: 300, alpha: 0.5 },
     })
@@ -47,6 +47,23 @@ describe('canvas orientation', () => {
       speechCardLayout: { x: 690, y: 820, width: 840, height: 218, alpha: 0.88 },
       commentCardLayout: { x: 1596, y: 84, width: 300, height: 446, alpha: 0.5 },
     })
+  })
+})
+
+describe('縦型の切り替えへの追従', () => {
+  it('follows only without ?orientation or with sceneFollow=1', async () => {
+    for (const [search, follows] of [['?canvasWindow=1', true], ['?canvasWindow=1&orientation=portrait', false], ['?canvasWindow=1&orientation=portrait&sceneFollow=1', true]] as const) {
+      vi.resetModules()
+      vi.stubGlobal('window', { location: { search } })
+      expect((await import('./constants')).followsSceneOrientation).toBe(follows)
+    }
+  })
+
+  it('round-trips the URL keeping other params', async () => {
+    const c = await import('./constants')
+    const portrait = c.canvasOrientationUrl('http://127.0.0.1:5173/?canvasWindow=1', 'portrait')
+    expect(portrait).toBe('http://127.0.0.1:5173/?canvasWindow=1&orientation=portrait&sceneFollow=1')
+    expect(c.canvasOrientationUrl(portrait, 'landscape')).toBe('http://127.0.0.1:5173/?canvasWindow=1')
   })
 })
 

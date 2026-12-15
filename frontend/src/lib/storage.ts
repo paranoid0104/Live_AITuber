@@ -15,13 +15,13 @@ import {
   defaultLiveChatLayout, defaultLosslessFrames, defaultMirrorAvatar, defaultSettingsPaneWidth, defaultSettingsTab, defaultSpeechCardLayout,
   defaultCommentCardLayout, defaultVoiceVolume,
   defaultThemeColors, defaultTopColor, faceCrossfadeStorageKey, gazeModeStorageKey, gazePointerStorageKey, gazeRollStorageKey,
-  liveChatLayoutStorageKey, losslessFramesStorageKey, mirrorAvatarStorageKey, portraitTransformStorageKey,
+  liveChatLayoutStorageKey, losslessFramesStorageKey, mirrorAvatarStorageKey, cardStyleStorageKey, defaultCardStyle, portraitTransformStorageKey,
   settingsPaneWidthStorageKey, settingsTabStorageKey,
   controlOnlyModeStorageKey, showStarFpsStorageKey, speechCardLayoutStorageKey, commentCardLayoutStorageKey,
   starParticlesEnabledStorageKey, themeColorsStorageKey, voiceVolumeStorageKey,
 } from '../constants'
 import type {
-  AutoIdleSpeechSettings, CanvasBackground, ChromaSettings, CommentCardLayout, GazeMode, GazePointer,
+  AutoIdleSpeechSettings, CanvasBackground, CardStyle, ChromaSettings, CommentCardLayout, GazeMode, GazePointer,
   LiveChatLayout, PortraitTransform, SettingsTab, SpeechCardLayout, ThemeColors,
 } from '../types'
 
@@ -343,6 +343,16 @@ export function loadStoredMirrorAvatar(): boolean {
 export function saveStoredMirrorAvatar(enabled: boolean): void {
   if (typeof window === 'undefined') return
   window.localStorage.setItem(mirrorAvatarStorageKey, JSON.stringify(enabled === true))
+}
+
+export function loadStoredCardStyle(): CardStyle {
+  if (typeof window === 'undefined') return defaultCardStyle
+  return window.localStorage.getItem(cardStyleStorageKey) === 'cute' ? 'cute' : defaultCardStyle
+}
+
+export function saveStoredCardStyle(style: CardStyle): void {
+  if (typeof window === 'undefined') return
+  window.localStorage.setItem(cardStyleStorageKey, style)
 }
 
 // --- starParticlesEnabled localStorage backup (FrontendSettings field; was missing a

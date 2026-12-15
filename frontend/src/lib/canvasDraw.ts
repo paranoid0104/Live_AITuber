@@ -220,9 +220,28 @@ export function fillRoundedRect(
   context.fill()
 }
 
-export function drawSpeechCaption(context: CanvasRenderingContext2D, text: string, backgroundColor: string, layout: SpeechCardLayout) {
+// カードのスタイル「かわいい」で発話カードが出た瞬間の「ぽよん」(0.3 秒、0.9 → 1.06 → 1 倍)。
+// 経過時間の外 (始まる前・終わった後) は 1 倍。
+export function cutePopScale(elapsedMs: number): number {
+  const t = elapsedMs / 300
+  if (!(t >= 0 && t < 1)) return 1
+  return t < 0.5 ? 0.9 + 0.32 * t : 1.06 - 0.12 * (t - 0.5)
+}
+
+export function drawSpeechCaption(context: CanvasRenderingContext2D, text: string, backgroundColor: string, layout: SpeechCardLayout, scale = 1) {
   void backgroundColor
   const panel = normalizeSpeechCardLayout(layout)
+  if (scale !== 1) {
+    const centerX = panel.x + panel.width / 2
+    const centerY = panel.y + panel.height / 2
+    context.save()
+    context.translate(centerX, centerY)
+    context.scale(scale, scale)
+    context.translate(-centerX, -centerY)
+    drawSpeechCaption(context, text, backgroundColor, layout)
+    context.restore()
+    return
+  }
   const padding = Math.max(24, Math.min(44, Math.round(panel.width * 0.052)))
   const radius = Math.max(18, Math.min(34, Math.round(panel.height * 0.16)))
 

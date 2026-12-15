@@ -2,7 +2,7 @@
 // Values only; types come from ./types (one-way dependency, no cycle).
 
 import type {
-  ChromaSettings, CommentCardLayout, GazeMode, IdleOverrideMode,
+  CardStyle, ChromaSettings, CommentCardLayout, GazeMode, IdleOverrideMode,
   LiveChatLayout, MouthParamKey, PlutchikEmotion, SettingsTab, SpeechCardLayout, ThemeColorKey,
   ThemeColors, VisemeKey, VisemeParams,
 } from './types'
@@ -21,6 +21,25 @@ export const canvasOrientation: CanvasOrientation =
     ? 'portrait'
     : 'landscape'
 export const isPortraitCanvas = canvasOrientation === 'portrait'
+// 「縦型」の切り替え (/frontend/orientation) に追従する画面か。?orientation を持たない画面と、
+// 追従で縦になった画面 (sceneFollow=1) が対象。自分で ?orientation=portrait を付けて開いた画面は縦のまま。
+export const followsSceneOrientation =
+  typeof window !== 'undefined' && (() => {
+    const params = new URLSearchParams(window.location.search)
+    return !params.has('orientation') || params.get('sceneFollow') === '1'
+  })()
+// 現在の URL を指定の向きに付け替える (他のクエリは残す)。
+export function canvasOrientationUrl(href: string, orientation: CanvasOrientation): string {
+  const url = new URL(href)
+  if (orientation === 'portrait') {
+    url.searchParams.set('orientation', 'portrait')
+    url.searchParams.set('sceneFollow', '1')
+  } else {
+    url.searchParams.delete('orientation')
+    url.searchParams.delete('sceneFollow')
+  }
+  return url.toString()
+}
 export const canvasWidth = isPortraitCanvas ? 1080 : 1920
 export const canvasHeight = isPortraitCanvas ? 1920 : 1080
 // 横タブと縦タブで BroadcastChannel の 'settings' が混線しないよう名前を分ける。
@@ -108,6 +127,7 @@ export const faceCrossfadeStorageKey = 'app.face-crossfade'
 export const voiceVolumeStorageKey = 'app.voice-volume'
 export const losslessFramesStorageKey = 'app.lossless-frames'
 export const mirrorAvatarStorageKey = 'app.mirror-avatar'
+export const cardStyleStorageKey = 'app.card-style'
 export const starParticlesEnabledStorageKey = 'app.star-particles-enabled'
 export const controlOnlyModeStorageKey = 'app.control-only-mode'
 export const showStarFpsStorageKey = 'app.show-star-fps'
@@ -150,7 +170,7 @@ export const landscapeLayoutDefaults = {
   commentCardLayout: { x: 1596, y: 84, width: 300, height: 446, alpha: 0.5 } as CommentCardLayout,
 }
 export const portraitLayoutDefaults = {
-  liveChatLayout: { x: 24, y: 400, width: 500, height: 460 } as LiveChatLayout,
+  liveChatLayout: { x: 24, y: 1300, width: 1032, height: 460 } as LiveChatLayout,
   speechCardLayout: { x: 40, y: 1660, width: 1000, height: 218, alpha: 0.88 } as SpeechCardLayout,
   commentCardLayout: { x: 24, y: 84, width: 1032, height: 300, alpha: 0.5 } as CommentCardLayout,
 }
@@ -169,6 +189,29 @@ export const defaultVoiceVolume = 100
 export const defaultLosslessFrames = false
 // 顔の左右反転表示。既定OFF (2026-09-22)。
 export const defaultMirrorAvatar = false
+// 配信カードの見た目。cute は見出しをひらがな・丸いフォントにする (App.css の .cardStyleCute)。
+export const defaultCardStyle: CardStyle = 'default'
+export const cardStyleOptions: ReadonlyArray<{ value: CardStyle; label: string }> = [
+  { value: 'default', label: 'デフォルト' },
+  { value: 'cute', label: 'かわいい' },
+]
+// カードの見出しと固定ラベル。視聴者のコメント本文や名前はそのまま出す。
+export const cardLabels: Record<CardStyle, {
+  liveChat: string; user: string; noMessages: string
+  comment: string; noComments: string
+  mood: string; topic: string; aiStatus: (name: string) => string
+}> = {
+  default: {
+    liveChat: 'LIVE CHAT', user: 'User', noMessages: 'No messages yet.',
+    comment: 'COMMENT', noComments: 'No comments yet.',
+    mood: 'Mood', topic: 'Topic', aiStatus: (name) => name,
+  },
+  cute: {
+    liveChat: 'らいぶちゃっと', user: 'ゆーざー', noMessages: 'まだ おはなしが ないよ',
+    comment: 'こめんと', noComments: 'まだ こめんとが ないよ',
+    mood: 'きぶん', topic: 'わだい', aiStatus: (name) => `${name}の ようす`,
+  },
+}
 // --- Settings panel tabs ---
 // Ordered list of valid tab ids; also the source of truth for the tab bar order.
 export const settingsTabs: readonly SettingsTab[] = ['broadcast', 'avatar', 'scene', 'dictionary', 'personality']

@@ -4,6 +4,15 @@ export function clampNumber(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value))
 }
 
+// 縦型ライブチャットの吹き出しの文字サイズ (px)。32px で 2 行に収まる長さまではそのまま、
+// 長いと吹き出しの高さがほぼ変わらないよう縮める (文字が占める面積 = 文字数 × サイズ² × 行の高さ / 幅)。
+// 本文の幅は .messageList の枠と余白・吹き出し 85%・吹き出しの余白・アイコン分の字下げを引いたもの。
+// ponytail: 文字数で見積もるだけ (半角も 1 文字)。ずれが目立つなら実際の高さを測って縮める。
+export function portraitChatFontSize(text: string, cardWidth: number) {
+  const textWidth = Math.max(100, (cardWidth - 32) * 0.85 - 86)
+  return Math.round(clampNumber(7.5 * Math.sqrt(textWidth / Math.max(1, [...text].length)), 18, 32))
+}
+
 export function hexToRgb(value: string) {
   const match = /^#?([0-9a-f]{6})$/i.exec(value)
   if (!match) return { r: 255, g: 255, b: 255 }

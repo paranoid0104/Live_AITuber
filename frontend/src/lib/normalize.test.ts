@@ -22,10 +22,18 @@ describe('normalizePortraitTransform', () => {
 describe('normalizeFrontendSettings basic fields', () => {
   it('returns exactly the display fields the settings store knows', () => {
     expect(Object.keys(normalizeFrontendSettings({})).sort()).toEqual([
-      'autoIdleSpeech', 'background', 'chroma', 'commentCardLayout', 'faceCrossfade', 'gazeMode', 'gazePointer', 'gazeRoll',
+      'autoIdleSpeech', 'background', 'cardStyle', 'chroma', 'commentCardLayout', 'faceCrossfade', 'gazeMode', 'gazePointer', 'gazeRoll',
       'liveChatLayout', 'losslessFrames', 'mirrorAvatar', 'moodText', 'speechCardLayout', 'starParticlesEnabled',
       'themeColors', 'topicText', 'voiceVolume',
     ])
+  })
+})
+
+describe('normalizeFrontendSettings cardStyle', () => {
+  it('keeps cute and falls back to default otherwise', () => {
+    expect(normalizeFrontendSettings({}).cardStyle).toBe('default')
+    expect(normalizeFrontendSettings({ cardStyle: 'cute' }).cardStyle).toBe('cute')
+    expect(normalizeFrontendSettings({ cardStyle: 'pink' as never }).cardStyle).toBe('default')
   })
 })
 

@@ -5,7 +5,7 @@ import {
   canvasHeight, canvasWidth,
   defaultChromaSettings, defaultFaceCrossfade, defaultGazeMode,
   defaultLiveChatLayout, defaultLosslessFrames, defaultMirrorAvatar, defaultSettingsPaneWidth, defaultSettingsTab,
-  defaultSpeechCardLayout, defaultCommentCardLayout, defaultThemeColors, defaultTopColor, defaultVisemePresets,
+  defaultCardStyle, defaultSpeechCardLayout, defaultCommentCardLayout, defaultThemeColors, defaultTopColor, defaultVisemePresets,
   defaultVoiceVolume, maxSettingsPaneWidth,
   minSettingsPaneWidth, mouthParamKeys, mouthParamLimits, plutchikEmotions, settingsTabs, visemeOrder,
 } from '../constants'
@@ -154,6 +154,7 @@ export function normalizeFrontendSettings(settings: Partial<FrontendSettings>): 
       : defaultVoiceVolume,
     losslessFrames: typeof settings.losslessFrames === 'boolean' ? settings.losslessFrames : defaultLosslessFrames,
     mirrorAvatar: typeof settings.mirrorAvatar === 'boolean' ? settings.mirrorAvatar : defaultMirrorAvatar,
+    cardStyle: settings.cardStyle === 'cute' ? 'cute' : defaultCardStyle,
     autoIdleSpeech: normalizeAutoIdleSpeech(settings.autoIdleSpeech),
   }
   return normalized

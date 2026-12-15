@@ -11,6 +11,8 @@ const broadcastLatestCommentPath = path.join(broadcastOutputDir, 'latest_comment
 
 // Settings written by the dev middleware live inside this directory (git-ignored).
 const runtimeStateDir = path.resolve(__dirname, 'tmp')
+// Landscape or portrait, shared by every tab: pages without ?orientation follow it.
+const canvasOrientationPath = path.join(runtimeStateDir, 'frontend-orientation.json')
 const currentSessionPath = path.join(runtimeStateDir, 'current-session.json')
 
 type StateProfile = 'landscape' | 'portrait'
@@ -74,19 +76,31 @@ const writeJsonFile = (filePath: string, value: unknown) => {
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
+// Until portrait has settings of its own it starts from the landscape ones (theme, voice volume,
+// chroma key...) so switching does not reset them. Positions only make sense per orientation.
+export const portraitSeed = (landscape: JsonObject): JsonObject => {
+  const seed = { ...landscape }
+  for (const key of ['liveChatLayout', 'speechCardLayout', 'commentCardLayout', 'gazePointer']) delete seed[key]
+  return seed
+}
+
 // The server only persists what the client sends. Defaults and clamping live in
 // src/lib/normalize.ts, which runs on every read, so there is a single source of truth.
 function frontendStatePlugin(): Plugin {
   const emptySession = () => ({ version: 0, session: null, messages: [], updatedAt: 0 })
 
   const handleSettings = async (req: IncomingMessage, res: ServerResponse) => {
-    const filePath = stateFilePath('frontend-settings', profileFromUrl(req.url))
-    if (req.method === 'GET') return sendJson(res, 200, readJsonFile<JsonObject>(filePath, {}))
+    const profile = profileFromUrl(req.url)
+    const filePath = stateFilePath('frontend-settings', profile)
+    const readSettings = () => readJsonFile<JsonObject>(filePath, profile === 'portrait'
+      ? portraitSeed(readJsonFile<JsonObject>(stateFilePath('frontend-settings', 'landscape'), {}))
+      : {})
+    if (req.method === 'GET') return sendJson(res, 200, readSettings())
     if (req.method !== 'PUT' && req.method !== 'PATCH') return sendJson(res, 405, { ok: false, error: 'Method not allowed' })
     try {
       const parsed = JSON.parse(await readRequestBody(req)) as unknown
       if (!isPlainObject(parsed)) return sendJson(res, 400, { ok: false, error: 'JSON object required' })
-      const next = req.method === 'PUT' ? parsed : mergePatch(readJsonFile<JsonObject>(filePath, {}), parsed)
+      const next = req.method === 'PUT' ? parsed : mergePatch(readSettings(), parsed)
       writeJsonFile(filePath, next)
       sendJson(res, 200, next)
     } catch (error) {
@@ -95,14 +109,30 @@ function frontendStatePlugin(): Plugin {
   }
 
   const handlePortraitTransform = async (req: IncomingMessage, res: ServerResponse) => {
-    const filePath = stateFilePath('portrait-transform', profileFromUrl(req.url))
-    if (req.method === 'GET') return sendJson(res, 200, readJsonFile<JsonObject>(filePath, { offset: { x: 0, y: 0 }, scale: 1 }))
+    const profile = profileFromUrl(req.url)
+    const filePath = stateFilePath('portrait-transform', profile)
+    // Portrait starts at 2x: the 512px avatar would look small on a 1920px tall canvas.
+    const defaults = { offset: { x: 0, y: 0 }, scale: profile === 'portrait' ? 2 : 1 }
+    if (req.method === 'GET') return sendJson(res, 200, readJsonFile<JsonObject>(filePath, defaults))
     if (req.method !== 'PUT') return sendJson(res, 405, { ok: false, error: 'Method not allowed' })
     try {
       const parsed = JSON.parse(await readRequestBody(req)) as unknown
       if (!isPlainObject(parsed)) return sendJson(res, 400, { ok: false, error: 'JSON object required' })
       writeJsonFile(filePath, parsed)
       sendJson(res, 200, parsed)
+    } catch (error) {
+      sendJson(res, 400, { ok: false, error: errorMessage(error) })
+    }
+  }
+
+  const handleOrientation = async (req: IncomingMessage, res: ServerResponse) => {
+    if (req.method === 'GET') return sendJson(res, 200, readJsonFile(canvasOrientationPath, { orientation: 'landscape' }))
+    if (req.method !== 'PUT') return sendJson(res, 405, { ok: false, error: 'Method not allowed' })
+    try {
+      const { orientation } = JSON.parse(await readRequestBody(req)) as { orientation?: unknown }
+      if (orientation !== 'landscape' && orientation !== 'portrait') throw new Error('orientation must be landscape or portrait')
+      writeJsonFile(canvasOrientationPath, { orientation })
+      sendJson(res, 200, { orientation })
     } catch (error) {
       sendJson(res, 400, { ok: false, error: errorMessage(error) })
     }
@@ -150,6 +180,7 @@ function frontendStatePlugin(): Plugin {
   const routes: Record<string, (req: IncomingMessage, res: ServerResponse) => unknown> = {
     '/frontend/settings': handleSettings,
     '/frontend/portrait-transform': handlePortraitTransform,
+    '/frontend/orientation': handleOrientation,
     '/frontend/current-session': handleCurrentSession,
     '/broadcast/latest-comment': handleLatestComment,
   }

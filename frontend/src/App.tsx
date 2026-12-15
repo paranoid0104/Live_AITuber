@@ -30,7 +30,7 @@ import type {
   PlutchikEmotion,
   PortraitKind, BackgroundKind, ImageRestorationMode,
   PortraitTransform, GazePointer,
-  ThemeColors, LiveChatLayout, SpeechCardLayout, CommentCardLayout, FrontendSettings, ThemeColorKey,
+  ThemeColors, LiveChatLayout, SpeechCardLayout, CommentCardLayout, FrontendSettings, ThemeColorKey, CardStyle,
   BrowserSpeechRecognition, SettingsTab, ChromaSettings, VisemeKey, } from './types'
 
 import {
@@ -38,13 +38,15 @@ import {
   accentPurple, idleOverrideOptions,
   visemeOrder, mouthParamKeys, mouthParamLimits, moodTextStorageKey, topicTextStorageKey, minSettingsPaneWidth, maxSettingsPaneWidth,
   defaultThemeColors, defaultChromaSettings, plutchikEmotions,
-  defaultLiveChatLayout, defaultSpeechCardLayout, defaultCommentCardLayout, themeColorFields, } from './constants'
+  defaultLiveChatLayout, defaultSpeechCardLayout, defaultCommentCardLayout, themeColorFields,
+  cardLabels, cardStyleOptions, canvasOrientation, followsSceneOrientation, canvasOrientationUrl, type CanvasOrientation,
+} from './constants'
 
 import { postCanvasBroadcast } from './lib/broadcast'
 import { frontendStateUrl, requestJson } from './lib/http'
 import { loadCharacter, type CharacterInfo } from './lib/character'
 import {
-  clampNumber, hexToRgb, hexToRgba, formatMs, sampleTopColor, nowTime, nowClockTime, nowDateLabel, timeFromIso,
+  clampNumber, hexToRgb, hexToRgba, formatMs, sampleTopColor, nowTime, nowClockTime, nowDateLabel, timeFromIso, portraitChatFontSize,
 } from './lib/format'
 import {
   chatSpeakRequestBody, frameExtension, speechFrameRequest, speechSessionFrameUrl,
@@ -62,7 +64,7 @@ import {
   loadStoredAutoIdleSpeech, saveStoredAutoIdleSpeech, loadStoredFaceCrossfade, saveStoredFaceCrossfade,
   loadStoredVoiceVolume, saveStoredVoiceVolume,
   loadStoredLosslessFrames, saveStoredLosslessFrames,
-  loadStoredMirrorAvatar, saveStoredMirrorAvatar,
+  loadStoredMirrorAvatar, saveStoredMirrorAvatar, loadStoredCardStyle, saveStoredCardStyle,
   loadStoredStarParticlesEnabled, saveStoredStarParticlesEnabled,
   loadStoredControlOnlyMode, saveStoredControlOnlyMode,
   loadStoredShowStarFps, saveStoredShowStarFps,
@@ -79,7 +81,7 @@ import {
   normalizePortraitTransform, } from './lib/normalize'
 import {
   drawAiriWaveBackground, fillGingham, drawStarParticles, visibleSpeechText, drawGazePointer,
-  drawSpeechCaption, drawPortraitImage, applySoftWhiteKey, applyServerAlphaMask,
+  drawSpeechCaption, cutePopScale, drawPortraitImage, applySoftWhiteKey, applyServerAlphaMask,
 } from './lib/canvasDraw'
 import { useMoodAndTopic } from './hooks/useMoodAndTopic'
 import { useIdleOverride } from './hooks/useIdleOverride'
@@ -174,6 +176,21 @@ function createMergePatch(previous: JsonObject, next: JsonObject): JsonObject | 
   return changed ? patch : undefined
 }
 
+
+// 共通の向きを保存してから、このタブも同じ向きの URL に読み直す (キャンバス寸法はモジュール読込時に
+// 固定なので切り替えは再読込)。OBS の画面は App 内の追従ポーリングで付いてくる。
+async function switchCanvasOrientation(orientation: CanvasOrientation) {
+  try {
+    await requestJson('/frontend/orientation', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orientation }),
+    })
+    window.location.assign(canvasOrientationUrl(window.location.href, orientation))
+  } catch (error) {
+    console.warn('[scene] orientation switch failed', error)
+  }
+}
 
 function App() {
   const isCanvasWindow = useMemo(() => {
@@ -351,6 +368,12 @@ function App() {
   const [mirrorAvatar, setMirrorAvatar] = useState(() => loadStoredMirrorAvatar())
   const mirrorAvatarRef = useRef(mirrorAvatar)
   useEffect(() => { mirrorAvatarRef.current = mirrorAvatar }, [mirrorAvatar])
+  const [cardStyle, setCardStyle] = useState<CardStyle>(() => loadStoredCardStyle())
+  const labels = cardLabels[cardStyle]
+  const cardStyleRef = useRef(cardStyle)
+  useEffect(() => { cardStyleRef.current = cardStyle }, [cardStyle])
+  // 発話カードの「ぽよん」用: いま出ている文と、出始めた時刻。
+  const speechPopRef = useRef({ text: '', at: Number.NEGATIVE_INFINITY })
   // 顔フレームのクロスフェード擬似補間 (前フレーム保持+実フレーム間隔フェードイン)
   const [faceCrossfade, setFaceCrossfade] = useState(() => loadStoredFaceCrossfade())
   // currentPointerGaze (deps [] の useCallback) が顔の中心を出すのに使う。最新の値を ref 経由で読ませる。
@@ -376,6 +399,7 @@ function App() {
     voiceVolume,
     losslessFrames,
     mirrorAvatar,
+    cardStyle,
     autoIdleSpeech: { enabled: autoIdleSpeechEnabled, silenceSec: autoIdleSpeechSilenceSec },
   })
   // 生成中の独り言を OFF で捨てるため、speakIdleSpeech が await の後に最新値を読む。
@@ -583,6 +607,7 @@ function App() {
       voiceVolume,
       losslessFrames,
       mirrorAvatar,
+      cardStyle,
       autoIdleSpeech: { enabled: autoIdleSpeechEnabled, silenceSec: autoIdleSpeechSilenceSec },
     })
     // Diff against the last-synced snapshot before overwriting the ref, so the PATCH below
@@ -602,6 +627,7 @@ function App() {
     saveStoredVoiceVolume(settings.voiceVolume)
     saveStoredLosslessFrames(settings.losslessFrames)
     saveStoredMirrorAvatar(settings.mirrorAvatar)
+    saveStoredCardStyle(settings.cardStyle)
     saveStoredAutoIdleSpeech(settings.autoIdleSpeech)
     if (isCanvasWindow) return
     if (patch === undefined) return
@@ -643,6 +669,7 @@ function App() {
     voiceVolume,
     losslessFrames,
     mirrorAvatar,
+    cardStyle,
     autoIdleSpeechEnabled,
     autoIdleSpeechSilenceSec,
     settingsSynced,
@@ -706,6 +733,20 @@ function App() {
     }
   }, [isCanvasWindow])
 
+  // 操作タブも OBS の画面も「縦型」の切り替えに追従して自分の URL を付け替える。操作タブが横のままだと
+  // 横用の設定ファイルに書いてしまい、縦の画面に編集が届かない。
+  useEffect(() => {
+    if (!followsSceneOrientation) return undefined
+    const timer = window.setInterval(() => {
+      requestJson<{ orientation: CanvasOrientation }>('/frontend/orientation')
+        .then(({ orientation }) => {
+          if (orientation !== canvasOrientation) window.location.replace(canvasOrientationUrl(window.location.href, orientation))
+        })
+        .catch(() => {})
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+
   useEffect(() => {
     if (isCanvasWindow && isPortraitCanvas) document.title = character.name
   }, [isCanvasWindow, character.name])
@@ -748,6 +789,7 @@ function App() {
       setVoiceVolume(normalized.voiceVolume)
       setLosslessFrames(normalized.losslessFrames)
       setMirrorAvatar(normalized.mirrorAvatar)
+      setCardStyle(normalized.cardStyle)
       setAutoIdleSpeechEnabled(normalized.autoIdleSpeech.enabled)
       setAutoIdleSpeechSilenceSec(normalized.autoIdleSpeech.silenceSec)
       setBackgroundVersion((version) => version + 1)
@@ -1137,8 +1179,19 @@ function App() {
       const speechDuration = Math.max((session?.duration_ms ?? 0) / 1000, 0.1)
       const speechProgress = audioRef.current ? audioRef.current.currentTime / speechDuration : 1
       const captionText = visibleSpeechText(speechText, speechProgress)
+      // 新しい発話が始まった瞬間だけ発話カードを弾ませる (かわいい・動きを減らす設定でない時)。
+      if (speechText !== speechPopRef.current.text) {
+        speechPopRef.current = { text: speechText, at: speechText ? now : Number.NEGATIVE_INFINITY }
+      }
+      const speechCardScale = cardStyleRef.current === 'cute' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        ? cutePopScale(now - speechPopRef.current.at)
+        : 1
+      // 縦型は画面が狭いのでスピーチカード (字幕) を出さない。文はライブチャットに出る。
+      const drawSpeechCard = () => {
+        if (!isPortraitCanvas) drawSpeechCaption(foregroundContext, captionText, backgroundSampleColor, speechCardLayout, speechCardScale)
+      }
       if (!portraitImage) {
-        drawSpeechCaption(foregroundContext, captionText, backgroundSampleColor, speechCardLayout)
+        drawSpeechCard()
         if (gazeMode === 'pointer') drawGazePointer(foregroundContext, gazePointer, now)
         return
       }
@@ -1324,7 +1377,7 @@ function App() {
         drawPortraitImage(portraitContext, portraitForFace, drawX, drawY, portraitDrawWidth, portraitDrawHeight)
         if (mirrorAvatar) portraitContext.restore()
       }
-      drawSpeechCaption(foregroundContext, captionText, backgroundSampleColor, speechCardLayout)
+      drawSpeechCard()
       if (gazeMode === 'pointer') drawGazePointer(foregroundContext, gazePointer, now)
       if (showStarFps) {
         // face FPS = 直近2秒間に「新しい顔フレーム画像のロードが完了した」回数 / 2。
@@ -2337,6 +2390,7 @@ function App() {
     setVoiceVolume(normalized.voiceVolume)
     setLosslessFrames(normalized.losslessFrames)
     setMirrorAvatar(normalized.mirrorAvatar)
+    setCardStyle(normalized.cardStyle)
     setAutoIdleSpeechEnabled(normalized.autoIdleSpeech.enabled)
     setAutoIdleSpeechSilenceSec(normalized.autoIdleSpeech.silenceSec)
     setBackgroundVersion((version) => version + 1)
@@ -2432,6 +2486,7 @@ function App() {
       try {
         const payload = await requestJson<BroadcastLatestCommentPayload>(`/broadcast/latest-comment?_=${Date.now()}`)
         if (!active || !payload.comment) return
+        const firstPoll = seenBroadcastCommentsRef.current === null
         const { fresh, seen } = unseenBroadcastComments(payload.comment, seenBroadcastCommentsRef.current)
         seenBroadcastCommentsRef.current = seen
         for (const comment of fresh) {
@@ -2451,7 +2506,8 @@ function App() {
             if (current.some((message) => message.externalId === commentId)) return current
             return [...current, nextMessage].slice(-12)
           })
-          if (!isCanvasWindow) {
+          // 開いた時に残っていたコメントはカードに出すだけ。返事すると、縦横の切り替えや再読込のたびに同じコメントへ返事し直す。
+          if (!isCanvasWindow && !firstPoll) {
             console.log('[broadcast-chat] enqueue:', messageText)
             setBroadcastChatQueue((queue) => enqueueBroadcastComment(queue, {
               text: messageText,
@@ -2554,7 +2610,8 @@ function App() {
     setControlOnlyMode(true)
   }, [])
 
-  const visibleMessages = messages
+  // 縦型のライブチャットは最新の 2 件だけ (長い文は portraitChatFontSize で文字を小さくして収める)。横型は全件。
+  const visibleMessages = isPortraitCanvas ? messages.slice(-2) : messages
   const visibleBroadcastMessages = broadcastMessages.slice(-6)
   const currentTime = nowClockTime()
   const currentDate = nowDateLabel()
@@ -2586,7 +2643,7 @@ function App() {
 
   return (
     <main
-      className={`appShell ${settingsOpen && !isCanvasWindow ? 'settingsOpen' : ''}${isCanvasWindow ? ' canvasWindow' : ''}${isCanvasWindow && isPortraitCanvas ? ' portraitCanvas' : ''}`}
+      className={`appShell ${settingsOpen && !isCanvasWindow ? 'settingsOpen' : ''}${isCanvasWindow ? ' canvasWindow' : ''}${isCanvasWindow && isPortraitCanvas ? ' portraitCanvas' : ''}${cardStyle === 'cute' ? ' cardStyleCute' : ''}`}
       style={settingsOpen && !isCanvasWindow ? { gridTemplateColumns: `minmax(0, 1fr) ${settingsPaneWidth}px` } : undefined}
     >
       {isCanvasWindow && <audio ref={audioRef} className="hiddenAudio" muted={isLocalAudioMuted} onEnded={handleAudioEnded} onError={handleAudioError} />}
@@ -2603,7 +2660,7 @@ function App() {
       )}
       <section className="stagePane" style={{ '--background-sample-color': backgroundSampleColor } as CSSProperties}>
         <div className="portraitFrame" style={{ '--canvas-w': `${canvasWidth}px`, '--canvas-h': `${canvasHeight}px` } as CSSProperties}>
-          <div className={`canvasStage${!shouldRenderCanvas ? ' isControlOnly' : ''}`} style={canvasThemeStyle}>
+          <div className={`canvasStage${!shouldRenderCanvas ? ' isControlOnly' : ''}${isPortraitCanvas ? ' cardsFront' : ''}`} style={canvasThemeStyle}>
             {!shouldRenderCanvas && (
               <div className="controlOnlyNotice">
                 <strong>Broadcast Mode Active</strong>
@@ -2664,10 +2721,10 @@ function App() {
             <section className={`conversationOverlay`} style={liveChatOverlayStyle} aria-label="Conversation">
               <div className="overlayHeader">
                 <MessageSquare size={16} />
-                <span>LIVE CHAT</span>
+                <span>{labels.liveChat}</span>
               </div>
               <div className="messageList">
-                {messages.length === 0 && <p className="empty">No messages yet.</p>}
+                {messages.length === 0 && <p className="empty">{labels.noMessages}</p>}
                 {visibleMessages.map((message, index) => (
                   <article className={`message ${message.role}`} key={`${message.at}-${index}`}>
                     <header>
@@ -2678,10 +2735,10 @@ function App() {
                               : 'U')
                           : Array.from(character.name)[0]}
                       </span>
-                      <span>{message.role === 'user' ? message.authorName || 'User' : character.name}</span>
+                      <span>{message.role === 'user' ? message.authorName || labels.user : character.name}</span>
                       <time>{message.at}</time>
                     </header>
-                    <p>{message.text}</p>
+                    <p style={isPortraitCanvas ? { fontSize: `${portraitChatFontSize(message.text, liveChatLayout.width)}px` } : undefined}>{message.text}</p>
                   </article>
                 ))}
               </div>
@@ -2690,10 +2747,10 @@ function App() {
               <section className="broadcastCommentCard" aria-label="Viewer comments">
                 <div className="broadcastCommentHeader">
                   <MessageSquare size={15} />
-                  <span>COMMENT</span>
+                  <span>{labels.comment}</span>
                 </div>
                 <div className="broadcastCommentList">
-                  {visibleBroadcastMessages.length === 0 && <p className="broadcastCommentEmpty">No comments yet.</p>}
+                  {visibleBroadcastMessages.length === 0 && <p className="broadcastCommentEmpty">{labels.noComments}</p>}
                   {visibleBroadcastMessages.map((message) => (
                     <article className="broadcastCommentItem" key={message.externalId || `${message.at}-${message.text}`}>
                       <p>
@@ -2719,21 +2776,21 @@ function App() {
                 <div className="streamStatus mood">
                   <div className="statusIcon">♪</div>
                   <div>
-                    <span>Mood</span>
+                    <span>{labels.mood}</span>
                     <strong>{moodText}</strong>
                   </div>
                 </div>
                 <div className="streamStatus topic">
                   <div className="statusIcon">☆</div>
                   <div>
-                    <span>Topic</span>
+                    <span>{labels.topic}</span>
                     <strong>{topicText}</strong>
                   </div>
                 </div>
                 <div className="streamStatus ai">
                   <div className="statusIcon">❤</div>
                   <div>
-                    <span>{character.name}</span>
+                    <span>{labels.aiStatus(character.name)}</span>
                     <strong>{aiStatusLabel}</strong>
                   </div>
                 </div>
@@ -3517,6 +3574,9 @@ function App() {
             <button type="button" className="secondary" onClick={useAiriWaveBackground}>
               Wave
             </button>
+            <button type="button" className="secondary" onClick={() => void switchCanvasOrientation(isPortraitCanvas ? 'landscape' : 'portrait')}>
+              {isPortraitCanvas ? '横型 (1920x1080)' : '縦型 (1080x1920)'}
+            </button>
           </div>
           <label className="fileButton">
             Select Image
@@ -3702,6 +3762,12 @@ function App() {
 
         <div className={`panel sceneOverlayPanel${tabHidden('scene')}`}>
           <div className="panelTitle">Theme &amp; Layout</div>
+          <label className="fieldRow">
+            <span>カード表示</span>
+            <select value={cardStyle} onChange={(event) => setCardStyle(event.target.value === 'cute' ? 'cute' : 'default')}>
+              {cardStyleOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
           <div className="themeEditor" aria-label="Theme Colors">
             <div className="themeEditorTitle">Theme Colors</div>
             {themeColorFields.map((field) => (
@@ -3943,7 +4009,7 @@ function App() {
               <strong>{commentCardLayout.x}, {commentCardLayout.y} / {commentCardLayout.width}x{commentCardLayout.height} / {Math.round(commentCardLayout.alpha * 100)}%</strong>
             </div>
           </div>
-          <div className="themeEditor speechCardLayoutEditor" aria-label="Speech Card Layout">
+          <div className={`themeEditor speechCardLayoutEditor${isPortraitCanvas ? ' tabHidden' : ''}`} aria-label="Speech Card Layout">
             <div className="themeEditorTitle">Speech Card Layout</div>
             <div className="statusGrid compact portraitCoordinateReadout">
               <span>X</span>
