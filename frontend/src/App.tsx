@@ -27,7 +27,6 @@ import type {
   AppMode, GazeMode, IdleOverrideMode, HealthPayload, SpeechSession, ChatMessage,
   ChatViewer, BroadcastChatItem, BroadcastLatestCommentPayload, CanvasBroadcastMessage,
   CanvasSessionState,
-  PlutchikEmotion,
   PortraitKind, BackgroundKind, ImageRestorationMode,
   PortraitTransform, GazePointer,
   ThemeColors, LiveChatLayout, SpeechCardLayout, CommentCardLayout, FrontendSettings, ThemeColorKey, CardStyle,
@@ -37,7 +36,7 @@ import {
   starParticlesFps, speechFps, canvasWidth, canvasHeight, isPortraitCanvas, canvasBroadcastChannelName, portraitProcessSize, defaultTopColor,
   accentPurple, idleOverrideOptions,
   visemeOrder, mouthParamKeys, mouthParamLimits, minSettingsPaneWidth, maxSettingsPaneWidth,
-  defaultThemeColors, defaultChromaSettings, plutchikEmotions,
+  defaultThemeColors, defaultChromaSettings,
   defaultLiveChatLayout, defaultSpeechCardLayout, defaultCommentCardLayout, themeColorFields, cardColorFields,
   cardLabels, cardStyleOptions, canvasOrientation, followsSceneOrientation, canvasOrientationUrl, type CanvasOrientation,
 } from './constants'
@@ -306,13 +305,13 @@ function App() {
   const [chromaSoftness, setChromaSoftness] = useState(initialChroma.softness)
   const [chromaDefringe, setChromaDefringe] = useState(initialChroma.defringe)
   const {
-    visemeDraftsByTab, activeVisemeTab, setActiveVisemeTab, editedVisemeEmotions,
-    visemePresetPath, visemePresetStatus, visemePresetSaving, loadVisemePresets, updateVisemeDraft, resetVisemeEmotion,
+    visemeDrafts,
+    visemePresetPath, visemePresetStatus, visemePresetSaving, loadVisemePresets, updateVisemeDraft,
   } = useVisemePresets()
   const [previewViseme, setPreviewViseme] = useState<VisemeKey>('あ')
   // パネルが隠れている間は GPU を使わない (params=null でフックが休む)。
   const { visemePreviewUrl, visemePreviewError } = useVisemePreview(
-    settingsOpen && activeSettingsTab === 'avatar' ? visemeDraftsByTab[activeVisemeTab][previewViseme] : null,
+    settingsOpen && activeSettingsTab === 'avatar' ? visemeDrafts[previewViseme] : null,
   )
   const {
     dictionaryEntries, dictionaryDraftEntries, dictionaryPath, dictionaryStatus, dictionarySaving, dictionaryLoaded,
@@ -3438,41 +3437,6 @@ function App() {
             <Activity size={18} />
             Mouth Shape Editor
           </div>
-          <div className="visemeEmotionTabBar">
-            <button
-              type="button"
-              className={`visemeEmotionTab${activeVisemeTab === 'default' ? ' isActive' : ''}`}
-              onClick={() => setActiveVisemeTab('default')}
-              aria-pressed={activeVisemeTab === 'default'}
-            >
-              デフォルト
-            </button>
-            {plutchikEmotions.map(({ id, label }) => (
-              <button
-                key={id}
-                type="button"
-                className={`visemeEmotionTab${activeVisemeTab === id ? ' isActive' : ''}${editedVisemeEmotions.has(id) ? ' isEdited' : ''}`}
-                onClick={() => setActiveVisemeTab(id)}
-                aria-pressed={activeVisemeTab === id}
-                title={editedVisemeEmotions.has(id) ? `${label}: カスタム設定あり` : `${label}: デフォルトに追従中`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {activeVisemeTab !== 'default' && (
-            <div className="buttonRow tight">
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => resetVisemeEmotion(activeVisemeTab as PlutchikEmotion)}
-                disabled={!editedVisemeEmotions.has(activeVisemeTab as PlutchikEmotion)}
-              >
-                <RefreshCw size={16} />
-                デフォルトに戻す
-              </button>
-            </div>
-          )}
           <div className="visemePreview">
             {visemePreviewUrl
               ? <img src={visemePreviewUrl} alt={`口形「${previewViseme}」のプレビュー`} />
@@ -3494,7 +3458,7 @@ function App() {
                 <div className="visemeControls">
                   {mouthParamKeys.map((key) => {
                     const [min, max] = mouthParamLimits[key]
-                    const value = visemeDraftsByTab[activeVisemeTab][viseme][key]
+                    const value = visemeDrafts[viseme][key]
                     return (
                       <label className="visemeParamRow" key={`${viseme}-${key}`}>
                         <span>{key}</span>
@@ -3504,7 +3468,7 @@ function App() {
                           max={max}
                           step="0.1"
                           value={value}
-                          onChange={(event) => updateVisemeDraft(activeVisemeTab, viseme, key, Number(event.target.value))}
+                          onChange={(event) => updateVisemeDraft(viseme, key, Number(event.target.value))}
                         />
                         <input
                           type="number"
@@ -3512,7 +3476,7 @@ function App() {
                           max={max}
                           step="0.1"
                           value={value}
-                          onChange={(event) => updateVisemeDraft(activeVisemeTab, viseme, key, Number(event.target.value))}
+                          onChange={(event) => updateVisemeDraft(viseme, key, Number(event.target.value))}
                         />
                       </label>
                     )

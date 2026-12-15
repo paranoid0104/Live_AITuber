@@ -1,12 +1,12 @@
 // Viseme (mouth-shape) preset editor state with debounced save, extracted from App.tsx.
-// Tracks one table per tab: 'default' plus the 8 Plutchik emotions. Emotion tabs that
-// have never been edited mirror 'default' live; editing one forks it independently.
+// Only the 'default' table is editable. Per-emotion tables already in the preset file are
+// kept and sent back on save, because the PUT replaces the whole file.
 
 import { useCallback, useRef, useState } from 'react'
 import { defaultVisemePresets, plutchikEmotions } from '../constants'
 import { requestJson } from '../lib/http'
 import {
-  applyVisemeDraftEdit, normalizeVisemePresets, resetVisemeDraftEmotion, visemeDraftsFromPayload, visemeSavePayload,
+  applyVisemeDraftEdit, normalizeVisemePresets, visemeDraftsFromPayload, visemeSavePayload,
 } from '../lib/normalize'
 import type {
   MouthParamKey, PlutchikEmotion, VisemeKey, VisemeParams, VisemePresetPayload, VisemeTabKey,
@@ -23,8 +23,6 @@ function initialByTab(): ByTab {
 
 export function useVisemePresets() {
   const [visemeDraftsByTab, setVisemeDraftsByTab] = useState<ByTab>(initialByTab)
-  const [activeVisemeTab, setActiveVisemeTab] = useState<VisemeTabKey>('default')
-  const [editedVisemeEmotions, setEditedVisemeEmotions] = useState<Set<PlutchikEmotion>>(new Set())
   const [visemePresetPath, setVisemePresetPath] = useState('')
   const [visemePresetStatus, setVisemePresetStatus] = useState('')
   const [visemePresetSaving, setVisemePresetSaving] = useState(false)
@@ -41,7 +39,6 @@ export function useVisemePresets() {
       visemeDraftsByTabRef.current = byTab
       visemeEditedEmotionsRef.current = editedEmotions
       setVisemeDraftsByTab(byTab)
-      setEditedVisemeEmotions(new Set(editedEmotions))
       setVisemePresetPath(payload.path || '')
       setVisemePresetStatus('Loaded')
     } catch (err) {
@@ -69,7 +66,6 @@ export function useVisemePresets() {
         visemeDraftsByTabRef.current = byTab
         visemeEditedEmotionsRef.current = editedEmotions
         setVisemeDraftsByTab(byTab)
-        setEditedVisemeEmotions(new Set(editedEmotions))
         setVisemePresetPath(payload.path || '')
         setVisemePresetStatus('Saved')
       }
@@ -94,38 +90,22 @@ export function useVisemePresets() {
     }, 250)
   }, [flushQueuedVisemePresets])
 
-  const updateVisemeDraft = useCallback((tab: VisemeTabKey, viseme: VisemeKey, key: MouthParamKey, value: number) => {
+  const updateVisemeDraft = useCallback((viseme: VisemeKey, key: MouthParamKey, value: number) => {
     const { next, editedEmotions } = applyVisemeDraftEdit(
-      visemeDraftsByTabRef.current, visemeEditedEmotionsRef.current, tab, viseme, key, value,
+      visemeDraftsByTabRef.current, visemeEditedEmotionsRef.current, 'default', viseme, key, value,
     )
     visemeDraftsByTabRef.current = next
     visemeEditedEmotionsRef.current = editedEmotions
     setVisemeDraftsByTab(next)
-    setEditedVisemeEmotions(new Set(editedEmotions))
-    queueVisemePresetSave(next)
-  }, [queueVisemePresetSave])
-
-  const resetVisemeEmotion = useCallback((emotion: PlutchikEmotion) => {
-    const { next, editedEmotions } = resetVisemeDraftEmotion(
-      visemeDraftsByTabRef.current, visemeEditedEmotionsRef.current, emotion,
-    )
-    visemeDraftsByTabRef.current = next
-    visemeEditedEmotionsRef.current = editedEmotions
-    setVisemeDraftsByTab(next)
-    setEditedVisemeEmotions(new Set(editedEmotions))
     queueVisemePresetSave(next)
   }, [queueVisemePresetSave])
 
   return {
-    visemeDraftsByTab,
-    activeVisemeTab,
-    setActiveVisemeTab,
-    editedVisemeEmotions,
+    visemeDrafts: visemeDraftsByTab.default,
     visemePresetPath,
     visemePresetStatus,
     visemePresetSaving,
     loadVisemePresets,
     updateVisemeDraft,
-    resetVisemeEmotion,
   }
 }

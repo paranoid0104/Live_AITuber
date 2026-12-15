@@ -8,7 +8,7 @@ import {
 import {
   normalizeFrontendSettings, normalizePortraitTransform,
   normalizeSettingsPaneWidth, normalizeSettingsTab, normalizeVisemePresets, visemeDraftsFromPayload,
-  applyVisemeDraftEdit, resetVisemeDraftEmotion, visemeSavePayload,
+  applyVisemeDraftEdit, visemeSavePayload,
 } from './normalize'
 import type { VisemeKey, VisemeParams, VisemeTabKey } from '../types'
 
@@ -179,17 +179,6 @@ describe('applyVisemeDraftEdit', () => {
     )
     expect(afterDefaultEdit.next.joy.あ.aaa).toBe(55)
     expect(afterDefaultEdit.next.default.あ.aaa).toBe(10)
-  })
-})
-
-describe('resetVisemeDraftEmotion', () => {
-  it('drops the emotion back to whatever default currently is', () => {
-    const base = normalizeVisemePresets(defaultVisemePresets)
-    const byTab = { default: base, joy: { ...base, あ: { ...base.あ, aaa: 55 } } } as Record<VisemeTabKey, Record<VisemeKey, VisemeParams>>
-    const editedEmotions = new Set<'joy'>(['joy'])
-    const result = resetVisemeDraftEmotion(byTab, editedEmotions, 'joy')
-    expect(result.next.joy).toEqual(base)
-    expect(result.editedEmotions.has('joy')).toBe(false)
   })
 })
 

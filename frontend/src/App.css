@@ -1589,41 +1589,6 @@ input[type='text']:focus,
   }
 }
 
-.visemeEmotionTabBar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-bottom: 8px;
-}
-
-.visemeEmotionTab {
-  display: inline-flex;
-  align-items: center;
-  padding: 5px 9px;
-  border: 1px solid #d8c8ff;
-  border-radius: 7px;
-  background: rgba(255, 255, 255, 0.85);
-  color: #6d42d5;
-  font-size: 11.5px;
-  font-weight: 900;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.visemeEmotionTab:hover {
-  border-color: #9f7aea;
-}
-
-.visemeEmotionTab.isActive {
-  border-color: #9f7aea;
-  background: linear-gradient(135deg, rgba(124, 58, 237, 0.2), rgba(244, 114, 182, 0.16));
-  color: #4c1d95;
-}
-
-.visemeEmotionTab.isEdited:not(.isActive) {
-  border-color: rgba(244, 114, 182, 0.6);
-}
-
 .panelNote {
   margin: 0 0 10px;
   color: #66717c;

@@ -246,17 +246,6 @@ export function applyVisemeDraftEdit(
   return { next, editedEmotions: nextEditedEmotions }
 }
 
-export function resetVisemeDraftEmotion(
-  current: Record<VisemeTabKey, Record<VisemeKey, VisemeParams>>,
-  editedEmotions: ReadonlySet<PlutchikEmotion>,
-  emotion: PlutchikEmotion,
-): { next: Record<VisemeTabKey, Record<VisemeKey, VisemeParams>>; editedEmotions: Set<PlutchikEmotion> } {
-  const nextEditedEmotions = new Set(editedEmotions)
-  nextEditedEmotions.delete(emotion)
-  const next = { ...current, [emotion]: current.default }
-  return { next, editedEmotions: nextEditedEmotions }
-}
-
 export function visemeSavePayload(
   byTab: Record<VisemeTabKey, Record<VisemeKey, VisemeParams>>,
   editedEmotions: ReadonlySet<PlutchikEmotion>,
