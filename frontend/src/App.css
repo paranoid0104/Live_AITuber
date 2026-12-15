@@ -615,10 +615,10 @@ button.settingsButton {
 
 .canvasUtilityButtons {
   position: absolute;
-  /* Sit just above the purple divider line (drawn at 75% of the stage height). */
-  top: calc(75% - 60px);
   right: 24px;
-  z-index: 4;
+  bottom: 24px;
+  /* 縦型の手前に出るカードより上に置き、重なっても押せるようにする。 */
+  z-index: 7;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1644,12 +1644,6 @@ input[type='text']:focus,
 .canvasStage.cardsFront .conversationOverlay,
 .canvasStage.cardsFront .streamRightDeck {
   z-index: 5;
-}
-
-.canvasStage.cardsFront .canvasUtilityButtons {
-  /* 帯の上端ぴったりではライブチャット (y 1300〜) に重なるので、その上に出す。 */
-  top: 1216px;
-  z-index: 7;
 }
 
 .canvasStage.cardsFront .streamPill {
