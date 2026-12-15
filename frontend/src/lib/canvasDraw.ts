@@ -5,23 +5,18 @@ import { hexToRgb } from './format'
 import { normalizeSpeechCardLayout } from './normalize'
 import type { GazePointer, SpeechCardLayout } from '../types'
 
-// Fills the current path with diagonal white/`color` stripes.
-export function fillStripes(context: CanvasRenderingContext2D, width: number, height: number, color: string) {
-  const stripe = 36
+// Fills the current path with a white/`color` gingham check.
+export function fillGingham(context: CanvasRenderingContext2D, width: number, height: number, color: string) {
+  const cell = 30
   context.save()
   context.clip()
   context.fillStyle = '#ffffff'
   context.fillRect(0, 0, width, height)
   context.fillStyle = color
-  context.beginPath()
-  for (let x = -height; x < width; x += stripe * 2) {
-    context.moveTo(x, height)
-    context.lineTo(x + height, 0)
-    context.lineTo(x + height + stripe, 0)
-    context.lineTo(x + stripe, height)
-    context.closePath()
-  }
-  context.fill()
+  // Translucent columns and rows: the crossings come out darker.
+  context.globalAlpha = 0.6
+  for (let x = 0; x < width; x += cell * 2) context.fillRect(x, 0, cell, height)
+  for (let y = 0; y < height; y += cell * 2) context.fillRect(0, y, width, cell)
   context.restore()
 }
 
@@ -67,7 +62,7 @@ export function drawAiriWaveBackground(
   }
   context.lineTo(width, 0)
   context.closePath()
-  fillStripes(context, width, height, waveColor)
+  fillGingham(context, width, height, waveColor)
 
   context.save()
   context.beginPath()

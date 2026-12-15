@@ -78,7 +78,7 @@ import {
   normalizeLiveChatLayout, normalizeSpeechCardLayout, normalizeCommentCardLayout, normalizeFrontendSettings,
   normalizePortraitTransform, } from './lib/normalize'
 import {
-  drawAiriWaveBackground, fillStripes, drawStarParticles, visibleSpeechText, drawGazePointer,
+  drawAiriWaveBackground, fillGingham, drawStarParticles, visibleSpeechText, drawGazePointer,
   drawSpeechCaption, drawPortraitImage, applySoftWhiteKey, applyServerAlphaMask,
 } from './lib/canvasDraw'
 import { useMoodAndTopic } from './hooks/useMoodAndTopic'
@@ -1089,7 +1089,7 @@ function App() {
       if (backgroundKind !== 'image') {
         backgroundContext.beginPath()
         backgroundContext.rect(0, Math.round(canvasHeight * 0.75), canvasWidth, Math.ceil(canvasHeight * 0.25))
-        fillStripes(backgroundContext, canvasWidth, canvasHeight, backgroundSampleColor)
+        fillGingham(backgroundContext, canvasWidth, canvasHeight, backgroundSampleColor)
         backgroundContext.save()
         backgroundContext.strokeStyle = accentPurple
         backgroundContext.lineWidth = 4
