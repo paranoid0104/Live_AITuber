@@ -1501,7 +1501,7 @@ input[type='text']:focus,
   bottom: 50px;
   /* .portraitLayerCanvas (z2) より後ろに置く。 */
   z-index: 1;
-  display: flex;
+  display: none; /* 配信画面には出さない。戻すときは flex にする。 */
   flex-direction: column;
   gap: 10px;
   pointer-events: none;
@@ -1585,7 +1585,7 @@ input[type='text']:focus,
   bottom: 24px;
   z-index: 2;
   height: 50px;
-  display: flex;
+  display: none; /* 配信画面には出さない。戻すときは flex にする。 */
   align-items: flex-end;
   gap: 3px;
   pointer-events: none;
@@ -1794,12 +1794,6 @@ input[type='text']:focus,
   /* 帯の上端ぴったりではライブチャット (y 1300〜) に重なるので、その上に出す。 */
   top: 1216px;
   z-index: 7;
-}
-
-/* Mood / Topic / 状態の 3 枚と音声バーは、ライブチャットと場所を取り合うので出さない。 */
-.canvasStage.cardsFront .streamStatusDeck,
-.canvasStage.cardsFront .audioBars {
-  display: none;
 }
 
 .canvasStage.cardsFront .streamPill {
