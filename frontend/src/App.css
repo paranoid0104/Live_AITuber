@@ -95,6 +95,9 @@
   --app-border: rgba(124, 58, 237, 0.4);
   --app-chat-bg: #fff0fe;
   --app-comment-bg: rgba(0, 0, 0, 0.5);
+  --app-comment-text: #ffffff;
+  --app-comment-outline: #f9a8d4;
+  --app-comment-author-outline: #c4b5fd;
   --app-chat-text: #2e2a38;
   --app-chat-user: #2e2a38;
   --app-chat-user-card: #22d3ee;
@@ -1474,9 +1477,9 @@ input[type='text']:focus,
 
 .broadcastCommentItem p {
   margin: 0;
-  /* White text with a soft-pink outline (stroke drawn behind the fill so the white stays crisp). */
-  color: #fff;
-  -webkit-text-stroke: 3px #f9a8d4;
+  /* Outlined text: the stroke is drawn behind the fill so the text stays crisp. */
+  color: var(--app-comment-text);
+  -webkit-text-stroke: 3px var(--app-comment-outline);
   paint-order: stroke fill;
   font-size: 14px;
   font-weight: 800;
@@ -1485,10 +1488,9 @@ input[type='text']:focus,
   word-break: break-word;
 }
 
-/* Username: white text with a light-purple outline (vs the pink outline on the message). */
+/* Username: its own outline color tells it apart from the message. */
 .broadcastCommentAuthor {
-  color: #fff;
-  -webkit-text-stroke: 3px #c4b5fd;
+  -webkit-text-stroke: 3px var(--app-comment-author-outline);
   paint-order: stroke fill;
 }
 
@@ -1816,11 +1818,6 @@ input[type='text']:focus,
 .canvasStage.cardsFront .messageAvatar { width: 48px; height: 48px; font-size: 24px; }
 .canvasStage.cardsFront .broadcastCommentHeader { font-size: 20px; }
 .canvasStage.cardsFront .broadcastCommentItem p { font-size: 26px; }
-.canvasStage.cardsFront .broadcastCommentItem p,
-.canvasStage.cardsFront .broadcastCommentAuthor {
-  color: #333333;
-  -webkit-text-stroke: 3px #ffffff;
-}
 .canvasStage.cardsFront .broadcastCommentAvatar { width: 40px; height: 40px; }
 
 /* キャラは左寄せ、視聴者は右寄せ (アイコンも右)。 */

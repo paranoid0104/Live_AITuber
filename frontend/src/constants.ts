@@ -148,6 +148,13 @@ export const defaultThemeColors: ThemeColors = {
   liveChatUserCard: '#22d3ee',
   liveChatUserText: '#0f4f63',
   commentBackground: '#000000',
+  // 縦型はカードが大きく背景も明るいので、濃い文字に白いふちを既定にする。
+  commentText: isPortraitCanvas ? '#333333' : '#ffffff',
+  commentOutline: isPortraitCanvas ? '#ffffff' : '#f9a8d4',
+  commentAuthorOutline: isPortraitCanvas ? '#ffffff' : '#c4b5fd',
+  speechBackground: '#ffffff',
+  speechText: '#111827',
+  speechOutline: '#ffffff',
   topicText: '#22d3ee',
 }
 export const defaultChromaSettings: ChromaSettings = {
@@ -229,11 +236,26 @@ export const themeColorFields: Array<{ key: ThemeColorKey; label: string }> = [
   { key: 'blue', label: 'Blue' },
   { key: 'text', label: 'Text' },
   { key: 'canvasBackground', label: 'Canvas BG' },
-  { key: 'liveChatBackground', label: 'Chat BG' },
-  { key: 'liveChatText', label: 'Chat Text' },
-  { key: 'liveChatUser', label: 'Chat AI' },
-  { key: 'liveChatUserCard', label: 'Chat User' },
-  { key: 'liveChatUserText', label: 'User Text' },
-  { key: 'commentBackground', label: 'Comment BG' },
   { key: 'topicText', label: 'Topic Text' },
 ]
+// 各カードの設定欄 (Live Chat / Comment Card / Speech Card) に出す色。
+export const cardColorFields: Record<'liveChat' | 'comment' | 'speech', Array<{ key: ThemeColorKey; label: string }>> = {
+  liveChat: [
+    { key: 'liveChatBackground', label: '背景' },
+    { key: 'liveChatText', label: 'キャラ文字' },
+    { key: 'liveChatUser', label: 'キャラ名' },
+    { key: 'liveChatUserText', label: '視聴者文字' },
+    { key: 'liveChatUserCard', label: '視聴者名' },
+  ],
+  comment: [
+    { key: 'commentBackground', label: '背景' },
+    { key: 'commentText', label: '文字' },
+    { key: 'commentOutline', label: '文字のふち' },
+    { key: 'commentAuthorOutline', label: '名前のふち' },
+  ],
+  speech: [
+    { key: 'speechBackground', label: '背景' },
+    { key: 'speechText', label: '文字' },
+    { key: 'speechOutline', label: '文字のふち' },
+  ],
+}

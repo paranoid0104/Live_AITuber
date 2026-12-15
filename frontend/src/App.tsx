@@ -38,7 +38,7 @@ import {
   accentPurple, idleOverrideOptions,
   visemeOrder, mouthParamKeys, mouthParamLimits, moodTextStorageKey, topicTextStorageKey, minSettingsPaneWidth, maxSettingsPaneWidth,
   defaultThemeColors, defaultChromaSettings, plutchikEmotions,
-  defaultLiveChatLayout, defaultSpeechCardLayout, defaultCommentCardLayout, themeColorFields,
+  defaultLiveChatLayout, defaultSpeechCardLayout, defaultCommentCardLayout, themeColorFields, cardColorFields,
   cardLabels, cardStyleOptions, canvasOrientation, followsSceneOrientation, canvasOrientationUrl, type CanvasOrientation,
 } from './constants'
 
@@ -284,6 +284,7 @@ function App() {
   const [aptMode, setAptMode] = useState<string | null>(null)
   const aptModeRef = useRef<string | null>(null)
   const [themeColors, setThemeColors] = useState<ThemeColors>(() => loadStoredThemeColors())
+  const { speechBackground, speechText: speechTextColor, speechOutline } = themeColors
   const [liveChatLayout, setLiveChatLayout] = useState(initialLiveChatLayout)
   const [speechCardLayout, setSpeechCardLayout] = useState(initialSpeechCardLayout)
   const [commentCardLayout, setCommentCardLayout] = useState(initialCommentCardLayout)
@@ -511,6 +512,9 @@ function App() {
     '--app-chat-user-card': themeColors.liveChatUserCard,
     '--app-chat-user-text': themeColors.liveChatUserText,
     '--app-topic-text': themeColors.topicText,
+    '--app-comment-text': themeColors.commentText,
+    '--app-comment-outline': themeColors.commentOutline,
+    '--app-comment-author-outline': themeColors.commentAuthorOutline,
   }) as CSSProperties, [themeColors])
   const liveChatOverlayStyle = useMemo(() => ({
     left: `${liveChatLayout.x}px`,
@@ -1188,7 +1192,7 @@ function App() {
         : 1
       // 縦型は画面が狭いのでスピーチカード (字幕) を出さない。文はライブチャットに出る。
       const drawSpeechCard = () => {
-        if (!isPortraitCanvas) drawSpeechCaption(foregroundContext, captionText, backgroundSampleColor, speechCardLayout, speechCardScale)
+        if (!isPortraitCanvas) drawSpeechCaption(foregroundContext, captionText, { speechBackground, speechText: speechTextColor, speechOutline }, speechCardLayout, speechCardScale)
       }
       if (!portraitImage) {
         drawSpeechCard()
@@ -1416,7 +1420,7 @@ function App() {
       active = false
       if (fadeRaf) window.cancelAnimationFrame(fadeRaf)
     }
-  }, [backgroundKind, backgroundSampleColor, backgroundUrl, backgroundVersion, chromaColor, chromaEnabled, chromaServerMask, chromaSoftness, chromaTolerance, chromaWhiteOnly, faceCrossfade, gazeMode, gazePointer, portraitKind, portraitOffset, portraitScale, portraitUrl, session, shouldRenderCanvas, speechCardLayout, starParticlesEnabled, themeColors.canvasBackground, showStarFps, starFps, mirrorAvatar, chromaDefringe, measureFaceFps])
+  }, [backgroundKind, backgroundSampleColor, backgroundUrl, backgroundVersion, chromaColor, chromaEnabled, chromaServerMask, chromaSoftness, chromaTolerance, chromaWhiteOnly, faceCrossfade, gazeMode, gazePointer, portraitKind, portraitOffset, portraitScale, portraitUrl, session, shouldRenderCanvas, speechCardLayout, starParticlesEnabled, themeColors.canvasBackground, speechBackground, speechTextColor, speechOutline, showStarFps, starFps, mirrorAvatar, chromaDefringe, measureFaceFps])
 
   // OBS のブラウザソースでは FPS オーバーレイを出せない (配信画面に焼き込まれる)。
   // canvasWindow 側から実測 fps だけサーバーへ送り、GET /debug/client_fps で確認できる
@@ -2566,6 +2570,10 @@ function App() {
       })
   }, [mode, broadcastChatQueue, chatText, isCanvasWindow, stopPlayback])
 
+  const resetColors = (keys: Array<keyof ThemeColors>) => {
+    setThemeColors((colors) => ({ ...colors, ...Object.fromEntries(keys.map((key) => [key, defaultThemeColors[key]])) }))
+  }
+
   const updateThemeColor = useCallback((key: ThemeColorKey, value: string) => {
     setThemeColors((colors) => ({ ...colors, [key]: value }))
   }, [])
@@ -2615,6 +2623,18 @@ function App() {
   const visibleBroadcastMessages = broadcastMessages.slice(-6)
   const currentTime = nowClockTime()
   const currentDate = nowDateLabel()
+
+  const renderColorFields = (fields: typeof themeColorFields) => fields.map((field) => (
+    <label className="fieldRow themeColorField" key={field.key}>
+      <span>{field.label}</span>
+      <input
+        type="color"
+        value={themeColors[field.key]}
+        onChange={(event) => updateThemeColor(field.key, event.target.value)}
+      />
+      <strong>{themeColors[field.key]}</strong>
+    </label>
+  ))
 
   // Settings panels stay mounted (preserves audio playback, drafts, polling);
   // non-active tabs are hidden via CSS rather than unmounted.
@@ -3770,23 +3790,14 @@ function App() {
           </label>
           <div className="themeEditor" aria-label="Theme Colors">
             <div className="themeEditorTitle">Theme Colors</div>
-            {themeColorFields.map((field) => (
-              <label className="fieldRow themeColorField" key={field.key}>
-                <span>{field.label}</span>
-                <input
-                  type="color"
-                  value={themeColors[field.key]}
-                  onChange={(event) => updateThemeColor(field.key, event.target.value)}
-                />
-                <strong>{themeColors[field.key]}</strong>
-              </label>
-            ))}
-            <button type="button" className="iconButton fullWidth" onClick={() => setThemeColors(defaultThemeColors)}>
+            {renderColorFields(themeColorFields)}
+            <button type="button" className="iconButton fullWidth" onClick={() => resetColors(themeColorFields.map((field) => field.key))}>
               Reset Theme Colors
             </button>
           </div>
           <div className="themeEditor liveChatLayoutEditor" aria-label="Live Chat Layout">
-            <div className="themeEditorTitle">Live Chat Layout</div>
+            <div className="themeEditorTitle">Live Chat</div>
+            {renderColorFields(cardColorFields.liveChat)}
             <div className="statusGrid compact portraitCoordinateReadout">
               <span>X</span>
               <strong>{liveChatLayout.x}px</strong>
@@ -3886,7 +3897,10 @@ function App() {
             </label>
             <div className="buttonRow tight">
               <button type="button" className="secondary" onClick={() => setLiveChatLayout(() => defaultLiveChatLayout)}>
-                Reset Live Chat
+                Reset Live Chat Layout
+              </button>
+              <button type="button" className="secondary" onClick={() => resetColors([...cardColorFields.liveChat.map((field) => field.key), 'liveChatBackgroundAlpha'])}>
+                Reset Live Chat Colors
               </button>
             </div>
             <div className="dictionaryMeta">
@@ -3895,7 +3909,8 @@ function App() {
             </div>
           </div>
           <div className="themeEditor commentCardLayoutEditor" aria-label="Comment Card Layout">
-            <div className="themeEditorTitle">Comment Card Layout</div>
+            <div className="themeEditorTitle">Comment Card</div>
+            {renderColorFields(cardColorFields.comment)}
             <div className="statusGrid compact portraitCoordinateReadout">
               <span>X</span>
               <strong>{commentCardLayout.x}px</strong>
@@ -4001,7 +4016,10 @@ function App() {
             </label>
             <div className="buttonRow tight">
               <button type="button" className="secondary" onClick={() => setCommentCardLayout(() => defaultCommentCardLayout)}>
-                Reset Comment Card
+                Reset Comment Card Layout
+              </button>
+              <button type="button" className="secondary" onClick={() => resetColors(cardColorFields.comment.map((field) => field.key))}>
+                Reset Comment Card Colors
               </button>
             </div>
             <div className="dictionaryMeta">
@@ -4010,7 +4028,8 @@ function App() {
             </div>
           </div>
           <div className={`themeEditor speechCardLayoutEditor${isPortraitCanvas ? ' tabHidden' : ''}`} aria-label="Speech Card Layout">
-            <div className="themeEditorTitle">Speech Card Layout</div>
+            <div className="themeEditorTitle">Speech Card</div>
+            {renderColorFields(cardColorFields.speech)}
             <div className="statusGrid compact portraitCoordinateReadout">
               <span>X</span>
               <strong>{speechCardLayout.x}px</strong>
@@ -4116,7 +4135,10 @@ function App() {
             </label>
             <div className="buttonRow tight">
               <button type="button" className="secondary" onClick={() => setSpeechCardLayout(() => defaultSpeechCardLayout)}>
-                Reset Speech Card
+                Reset Speech Card Layout
+              </button>
+              <button type="button" className="secondary" onClick={() => resetColors(cardColorFields.speech.map((field) => field.key))}>
+                Reset Speech Card Colors
               </button>
             </div>
             <div className="dictionaryMeta">

@@ -1,9 +1,9 @@
 // Canvas 2D drawing helpers (backgrounds, captions, overlays), extracted from App.tsx.
 
 import { accentPurple } from '../constants'
-import { hexToRgb } from './format'
+import { hexToRgb, hexToRgba } from './format'
 import { normalizeSpeechCardLayout } from './normalize'
-import type { GazePointer, SpeechCardLayout } from '../types'
+import type { GazePointer, SpeechCardLayout, ThemeColors } from '../types'
 
 // Fills the current path with a white/`color` gingham check.
 export function fillGingham(context: CanvasRenderingContext2D, width: number, height: number, color: string) {
@@ -228,8 +228,7 @@ export function cutePopScale(elapsedMs: number): number {
   return t < 0.5 ? 0.9 + 0.32 * t : 1.06 - 0.12 * (t - 0.5)
 }
 
-export function drawSpeechCaption(context: CanvasRenderingContext2D, text: string, backgroundColor: string, layout: SpeechCardLayout, scale = 1) {
-  void backgroundColor
+export function drawSpeechCaption(context: CanvasRenderingContext2D, text: string, colors: Pick<ThemeColors, 'speechBackground' | 'speechText' | 'speechOutline'>, layout: SpeechCardLayout, scale = 1) {
   const panel = normalizeSpeechCardLayout(layout)
   if (scale !== 1) {
     const centerX = panel.x + panel.width / 2
@@ -238,7 +237,7 @@ export function drawSpeechCaption(context: CanvasRenderingContext2D, text: strin
     context.translate(centerX, centerY)
     context.scale(scale, scale)
     context.translate(-centerX, -centerY)
-    drawSpeechCaption(context, text, backgroundColor, layout)
+    drawSpeechCaption(context, text, colors, layout)
     context.restore()
     return
   }
@@ -246,7 +245,7 @@ export function drawSpeechCaption(context: CanvasRenderingContext2D, text: strin
   const radius = Math.max(18, Math.min(34, Math.round(panel.height * 0.16)))
 
   context.save()
-  context.fillStyle = `rgba(255, 255, 255, ${panel.alpha.toFixed(3)})`
+  context.fillStyle = hexToRgba(colors.speechBackground, panel.alpha)
   fillRoundedRect(context, panel.x, panel.y, panel.width, panel.height, radius)
   context.restore()
 
@@ -263,8 +262,8 @@ export function drawSpeechCaption(context: CanvasRenderingContext2D, text: strin
   context.save()
   context.textAlign = 'center'
   context.textBaseline = 'top'
-  context.fillStyle = '#111827'
-  context.strokeStyle = '#ffffff'
+  context.fillStyle = colors.speechText
+  context.strokeStyle = colors.speechOutline
   context.lineJoin = 'round'
 
   for (let size = 42; size >= 24; size -= 2) {
@@ -291,7 +290,7 @@ export function drawSpeechCaption(context: CanvasRenderingContext2D, text: strin
 
   const textHeight = lines.length * lineHeight
   const startY = panel.y + Math.max(verticalPadding, Math.round((panel.height - textHeight) / 2))
-  // White outline: stroke is drawn behind the fill so the dark text stays crisp.
+  // Outline: the stroke is drawn behind the fill so the text stays crisp.
   context.lineWidth = Math.max(2, Math.round(fontSize * 0.10))
   lines.forEach((line, index) => {
     const lineY = startY + index * lineHeight

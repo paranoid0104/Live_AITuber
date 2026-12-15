@@ -227,6 +227,12 @@ export type ThemeColors = {
   liveChatUserCard: string
   liveChatUserText: string
   commentBackground: string
+  commentText: string
+  commentOutline: string
+  commentAuthorOutline: string
+  speechBackground: string
+  speechText: string
+  speechOutline: string
   topicText: string
 }
 export type ChromaSettings = {
