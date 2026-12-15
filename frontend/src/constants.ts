@@ -33,7 +33,7 @@ export const frontendStateProfileQuery = isPortraitCanvas ? '?profile=portrait' 
 export const portraitProcessSize = 512
 
 // --- Colors ---
-export const defaultTopColor = '#e0d0fb'
+export const defaultTopColor = '#ffb3d1'
 export const accentPurple = '#a855f7'
 
 // --- Idle emotion override ---

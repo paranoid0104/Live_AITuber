@@ -78,7 +78,7 @@ import {
   normalizeLiveChatLayout, normalizeSpeechCardLayout, normalizeCommentCardLayout, normalizeFrontendSettings,
   normalizePortraitTransform, } from './lib/normalize'
 import {
-  drawAiriWaveBackground, drawStarParticles, visibleSpeechText, drawGazePointer,
+  drawAiriWaveBackground, fillStripes, drawStarParticles, visibleSpeechText, drawGazePointer,
   drawSpeechCaption, drawPortraitImage, applySoftWhiteKey, applyServerAlphaMask,
 } from './lib/canvasDraw'
 import { useMoodAndTopic } from './hooks/useMoodAndTopic'
@@ -1087,8 +1087,9 @@ function App() {
         drawStarParticles(backgroundContext, canvasWidth, canvasHeight, timeMs)
       }
       if (backgroundKind !== 'image') {
-        backgroundContext.fillStyle = backgroundSampleColor
-        backgroundContext.fillRect(0, Math.round(canvasHeight * 0.75), canvasWidth, Math.ceil(canvasHeight * 0.25))
+        backgroundContext.beginPath()
+        backgroundContext.rect(0, Math.round(canvasHeight * 0.75), canvasWidth, Math.ceil(canvasHeight * 0.25))
+        fillStripes(backgroundContext, canvasWidth, canvasHeight, backgroundSampleColor)
         backgroundContext.save()
         backgroundContext.strokeStyle = accentPurple
         backgroundContext.lineWidth = 4

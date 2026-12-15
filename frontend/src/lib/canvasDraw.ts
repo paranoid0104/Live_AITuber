@@ -5,6 +5,26 @@ import { hexToRgb } from './format'
 import { normalizeSpeechCardLayout } from './normalize'
 import type { GazePointer, SpeechCardLayout } from '../types'
 
+// Fills the current path with diagonal white/`color` stripes.
+export function fillStripes(context: CanvasRenderingContext2D, width: number, height: number, color: string) {
+  const stripe = 36
+  context.save()
+  context.clip()
+  context.fillStyle = '#ffffff'
+  context.fillRect(0, 0, width, height)
+  context.fillStyle = color
+  context.beginPath()
+  for (let x = -height; x < width; x += stripe * 2) {
+    context.moveTo(x, height)
+    context.lineTo(x + height, 0)
+    context.lineTo(x + height + stripe, 0)
+    context.lineTo(x + stripe, height)
+    context.closePath()
+  }
+  context.fill()
+  context.restore()
+}
+
 export function drawAiriWaveBackground(
   context: CanvasRenderingContext2D,
   width: number,
@@ -47,8 +67,7 @@ export function drawAiriWaveBackground(
   }
   context.lineTo(width, 0)
   context.closePath()
-  context.fillStyle = waveColor
-  context.fill()
+  fillStripes(context, width, height, waveColor)
 
   context.save()
   context.beginPath()

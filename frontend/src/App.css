@@ -296,6 +296,8 @@
 .streamLogoText {
   display: flex;
   flex-direction: column;
+  /* Keep the gradient text legible on the striped band (text-shadow does not work with background-clip: text). */
+  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 2px #fff) drop-shadow(0 0 3px #fff);
 }
 
 .streamName {
