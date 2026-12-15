@@ -30,7 +30,7 @@ import type {
   PortraitKind, BackgroundKind, ImageRestorationMode,
   PortraitTransform, GazePointer,
   ThemeColors, LiveChatLayout, SpeechCardLayout, CommentCardLayout, FrontendSettings, ThemeColorKey, CardStyle,
-  BrowserSpeechRecognition, SettingsTab, ChromaSettings, VisemeKey, } from './types'
+  SettingsTab, ChromaSettings, VisemeKey, } from './types'
 
 import {
   starParticlesFps, speechFps, canvasWidth, canvasHeight, isPortraitCanvas, canvasBroadcastChannelName, portraitProcessSize, defaultTopColor,
@@ -89,16 +89,6 @@ import { useProhibitedTerms } from './hooks/useProhibitedTerms'
 import { useVisemePresets } from './hooks/useVisemePresets'
 import { useVisemePreview } from './hooks/useVisemePreview'
 import { usePersona } from './hooks/usePersona'
-
-
-function resultStatusText(finalTranscript: string, interimTranscript: string) {
-  const finalText = finalTranscript.trim()
-  const interimText = interimTranscript.trim()
-  if (finalText && interimText) return `Recognizing: ${finalText}${interimText}`
-  if (finalText) return `Recognized: ${finalText}`
-  if (interimText) return `Recognizing: ${interimText}`
-  return 'Listening...'
-}
 
 // Name shown for text typed into the control panel.
 const defaultChatUserName = 'You'
@@ -285,12 +275,6 @@ function App() {
   const [liveChatLayout, setLiveChatLayout] = useState(initialLiveChatLayout)
   const [speechCardLayout, setSpeechCardLayout] = useState(initialSpeechCardLayout)
   const [commentCardLayout, setCommentCardLayout] = useState(initialCommentCardLayout)
-  const [speechRecognitionSupported] = useState(
-    () => typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition),
-  )
-  const [speechListening, setSpeechListening] = useState(false)
-  const [speechStatus, setSpeechStatus] = useState('')
-  const [micLevel, setMicLevel] = useState(0)
   const initialChroma = useMemo(() => loadStoredChroma(), [])
   const [chromaEnabled, setChromaEnabled] = useState(initialChroma.enabled)
   const [chromaWhiteOnly, setChromaWhiteOnly] = useState(initialChroma.whiteOnly)
@@ -458,10 +442,6 @@ function App() {
     while (times.length > 0 && nowMs - times[0] > 2000) times.shift()
     return times.length / 2
   }, [])
-  const speechRecognitionRef = useRef<BrowserSpeechRecognition | null>(null)
-  const speechAudioContextRef = useRef<AudioContext | null>(null)
-  const speechMediaStreamRef = useRef<MediaStream | null>(null)
-  const speechLevelFrameRef = useRef<number | null>(null)
   const modeRef = useRef(mode)
   const messagesRef = useRef<ChatMessage[]>([])
   const audioRef = useRef<HTMLAudioElement | null>(null)
@@ -2111,142 +2091,6 @@ function App() {
     }
   }, [idleOverrideMode, playSession, publishCanvasSession, publishPendingMessages, shouldRenderCanvas])
 
-  const stopMicMonitor = useCallback(() => {
-    if (speechLevelFrameRef.current !== null) {
-      window.cancelAnimationFrame(speechLevelFrameRef.current)
-      speechLevelFrameRef.current = null
-    }
-    speechMediaStreamRef.current?.getTracks().forEach((track) => track.stop())
-    speechMediaStreamRef.current = null
-    void speechAudioContextRef.current?.close().catch(() => undefined)
-    speechAudioContextRef.current = null
-    setMicLevel(0)
-  }, [])
-
-  useEffect(() => () => {
-    speechRecognitionRef.current?.abort()
-    stopMicMonitor()
-  }, [stopMicMonitor])
-
-  const startMicMonitor = useCallback(async (onLevel?: (level: number) => void) => {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error('Microphone access is not available in this browser.')
-    }
-
-    stopMicMonitor()
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-    })
-    const audioContext = new AudioContext()
-    const source = audioContext.createMediaStreamSource(stream)
-    const analyser = audioContext.createAnalyser()
-    const samples = new Uint8Array(analyser.fftSize)
-
-    analyser.fftSize = 1024
-    source.connect(analyser)
-    speechMediaStreamRef.current = stream
-    speechAudioContextRef.current = audioContext
-
-    const updateLevel = () => {
-      analyser.getByteTimeDomainData(samples)
-      let sum = 0
-      for (let index = 0; index < samples.length; index += 1) {
-        const centered = samples[index] - 128
-        sum += centered * centered
-      }
-      const rms = Math.sqrt(sum / samples.length)
-      const level = Math.min(1, rms / 32)
-      setMicLevel(level)
-      onLevel?.(level)
-      speechLevelFrameRef.current = window.requestAnimationFrame(updateLevel)
-    }
-    updateLevel()
-  }, [stopMicMonitor])
-
-  const startSpeechToText = useCallback(async () => {
-    if (!speechRecognitionSupported) {
-      setSpeechStatus('Speech recognition is not supported in this browser. Use Chrome or Edge on PC.')
-      return
-    }
-    if (speechListening) return
-
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
-    if (!SpeechRecognition) return
-
-    try {
-      setSpeechStatus('Requesting microphone permission...')
-      await startMicMonitor()
-    } catch (err) {
-      setSpeechStatus(err instanceof Error ? `Microphone error: ${err.message}` : `Microphone error: ${String(err)}`)
-      setSpeechListening(false)
-      return
-    }
-
-    speechRecognitionRef.current?.abort()
-    const recognition = new SpeechRecognition()
-    speechRecognitionRef.current = recognition
-    let finalTranscript = ''
-    let latestInterim = ''
-
-    recognition.lang = 'ja-JP'
-    recognition.continuous = false
-    recognition.interimResults = true
-    recognition.maxAlternatives = 1
-    recognition.onstart = () => {
-      setSpeechListening(true)
-      setSpeechStatus('Listening... speak after the mic meter moves.')
-    }
-    recognition.onresult = (event) => {
-      latestInterim = ''
-      for (let index = event.resultIndex; index < event.results.length; index += 1) {
-        const result = event.results[index]
-        const transcript = result[0]?.transcript ?? ''
-        if (result.isFinal) {
-          finalTranscript += transcript
-        } else {
-          latestInterim += transcript
-        }
-      }
-
-      const displayText = (finalTranscript || latestInterim).trim()
-      if (displayText) {
-        setSpeechStatus(resultStatusText(finalTranscript, latestInterim))
-      }
-    }
-    recognition.onerror = (event) => {
-      const message = event.message ? `: ${event.message}` : ''
-      setSpeechStatus(`Speech recognition error: ${event.error}${message}`)
-      setSpeechListening(false)
-      stopMicMonitor()
-    }
-    recognition.onend = () => {
-      const recognizedText = (finalTranscript || latestInterim).trim()
-      if (recognizedText) {
-        setInput(recognizedText)
-        setSpeechStatus(`Recognized: ${recognizedText}`)
-      } else {
-        setSpeechStatus('No speech detected. Check that the mic meter moves while speaking.')
-      }
-      setSpeechListening(false)
-      speechRecognitionRef.current = null
-      stopMicMonitor()
-    }
-
-    try {
-      recognition.start()
-    } catch (err) {
-      setSpeechListening(false)
-      setSpeechStatus(err instanceof Error ? err.message : String(err))
-      speechRecognitionRef.current = null
-      stopMicMonitor()
-    }
-  }, [speechListening, speechRecognitionSupported, startMicMonitor, stopMicMonitor])
-
-
   const speak = useCallback(async () => {
     const text = input.trim()
     if (!text) return
@@ -3295,24 +3139,6 @@ function App() {
             <strong>{formatMs(session?.tts_elapsed_ms)}</strong>
           </div>
           <textarea value={input} onChange={(event) => setInput(event.target.value)} rows={4} />
-          <div className="speechInputRow">
-            <button
-              type="button"
-              className="secondary"
-              onClick={startSpeechToText}
-              disabled={!speechRecognitionSupported || speechListening || mode === 'lmstudio' || mode === 'tts'}
-              title={speechRecognitionSupported ? 'Speech to text' : 'Use Chrome or Edge for speech recognition'}
-            >
-              <Mic2 size={16} />
-              {speechListening ? 'Listening...' : 'Speech to Text'}
-            </button>
-            <span className={speechRecognitionSupported ? 'speechInputStatus' : 'speechInputStatus error'}>
-              {speechStatus || (speechRecognitionSupported ? 'PC browser microphone input.' : 'Speech recognition is not supported.')}
-            </span>
-            <div className="micLevelMeter" aria-label="Microphone input level">
-              <i style={{ transform: `scaleX(${micLevel})` }} />
-            </div>
-          </div>
           <div className="buttonRow">
             <button type="button" onClick={chat} disabled={mode === 'lmstudio' || mode === 'tts'}>
               <Send size={16} />
