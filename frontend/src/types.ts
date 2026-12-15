@@ -280,6 +280,8 @@ export type FrontendSettings = {
   mirrorAvatar: boolean
   // 配信カードの見た目。
   cardStyle: CardStyle
+  // 配信画面に出す名前。空なら character.yaml の name を出す。
+  avatarName: string
   // AUTO 独り言。Chrome と OBS など別ブラウザの画面でも同じ値になるよう共有する。
   autoIdleSpeech: AutoIdleSpeechSettings
 }

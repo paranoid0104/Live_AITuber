@@ -84,6 +84,10 @@ export const portraitSeed = (landscape: JsonObject): JsonObject => {
   return seed
 }
 
+// The name on screen is the same in both orientations, so it is kept in the landscape file only.
+export const withSharedName = (settings: JsonObject, landscape: JsonObject): JsonObject =>
+  ({ ...settings, avatarName: landscape.avatarName })
+
 // The server only persists what the client sends. Defaults and clamping live in
 // src/lib/normalize.ts, which runs on every read, so there is a single source of truth.
 function frontendStatePlugin(): Plugin {
@@ -92,9 +96,13 @@ function frontendStatePlugin(): Plugin {
   const handleSettings = async (req: IncomingMessage, res: ServerResponse) => {
     const profile = profileFromUrl(req.url)
     const filePath = stateFilePath('frontend-settings', profile)
-    const readSettings = () => readJsonFile<JsonObject>(filePath, profile === 'portrait'
-      ? portraitSeed(readJsonFile<JsonObject>(stateFilePath('frontend-settings', 'landscape'), {}))
-      : {})
+    const landscapePath = stateFilePath('frontend-settings', 'landscape')
+    const readSettings = () => {
+      const landscape = readJsonFile<JsonObject>(landscapePath, {})
+      return profile === 'portrait'
+        ? withSharedName(readJsonFile<JsonObject>(filePath, portraitSeed(landscape)), landscape)
+        : landscape
+    }
     if (req.method === 'GET') return sendJson(res, 200, readSettings())
     if (req.method !== 'PUT' && req.method !== 'PATCH') return sendJson(res, 405, { ok: false, error: 'Method not allowed' })
     try {
@@ -102,6 +110,9 @@ function frontendStatePlugin(): Plugin {
       if (!isPlainObject(parsed)) return sendJson(res, 400, { ok: false, error: 'JSON object required' })
       const next = req.method === 'PUT' ? parsed : mergePatch(readSettings(), parsed)
       writeJsonFile(filePath, next)
+      if (profile === 'portrait' && 'avatarName' in parsed) {
+        writeJsonFile(landscapePath, withSharedName(readJsonFile<JsonObject>(landscapePath, {}), next))
+      }
       sendJson(res, 200, next)
     } catch (error) {
       sendJson(res, 400, { ok: false, error: errorMessage(error) })

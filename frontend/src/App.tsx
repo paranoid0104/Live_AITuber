@@ -367,6 +367,8 @@ function App() {
   const mirrorAvatarRef = useRef(mirrorAvatar)
   useEffect(() => { mirrorAvatarRef.current = mirrorAvatar }, [mirrorAvatar])
   const [cardStyle, setCardStyle] = useState<CardStyle>(() => loadStoredCardStyle())
+  const [avatarName, setAvatarName] = useState('')
+  const displayName = avatarName.trim() || character.name
   const labels = cardLabels[cardStyle]
   const cardStyleRef = useRef(cardStyle)
   useEffect(() => { cardStyleRef.current = cardStyle }, [cardStyle])
@@ -396,6 +398,7 @@ function App() {
     losslessFrames,
     mirrorAvatar,
     cardStyle,
+    avatarName,
     autoIdleSpeech: { enabled: autoIdleSpeechEnabled, silenceSec: autoIdleSpeechSilenceSec },
   })
   // 生成中の独り言を OFF で捨てるため、speakIdleSpeech が await の後に最新値を読む。
@@ -595,6 +598,7 @@ function App() {
       losslessFrames,
       mirrorAvatar,
       cardStyle,
+      avatarName,
       autoIdleSpeech: { enabled: autoIdleSpeechEnabled, silenceSec: autoIdleSpeechSilenceSec },
     })
     // Diff against the last-synced snapshot before overwriting the ref, so the PATCH below
@@ -653,6 +657,7 @@ function App() {
     losslessFrames,
     mirrorAvatar,
     cardStyle,
+    avatarName,
     autoIdleSpeechEnabled,
     autoIdleSpeechSilenceSec,
     settingsSynced,
@@ -771,6 +776,7 @@ function App() {
       setLosslessFrames(normalized.losslessFrames)
       setMirrorAvatar(normalized.mirrorAvatar)
       setCardStyle(normalized.cardStyle)
+      setAvatarName(normalized.avatarName)
       setAutoIdleSpeechEnabled(normalized.autoIdleSpeech.enabled)
       setAutoIdleSpeechSilenceSec(normalized.autoIdleSpeech.silenceSec)
       setBackgroundVersion((version) => version + 1)
@@ -2370,6 +2376,7 @@ function App() {
     setLosslessFrames(normalized.losslessFrames)
     setMirrorAvatar(normalized.mirrorAvatar)
     setCardStyle(normalized.cardStyle)
+    setAvatarName(normalized.avatarName)
     setAutoIdleSpeechEnabled(normalized.autoIdleSpeech.enabled)
     setAutoIdleSpeechSilenceSec(normalized.autoIdleSpeech.silenceSec)
     setBackgroundVersion((version) => version + 1)
@@ -2701,9 +2708,9 @@ function App() {
             ))}
             <div className="streamTopBar" aria-hidden="true">
               <div className="streamLogoArea">
-                <div className="streamLogoIcon">{Array.from(character.name)[0]}</div>
+                <div className="streamLogoIcon">{Array.from(displayName)[0]}</div>
                 <div className="streamLogoText">
-                  <span className="streamName">{character.name}</span>
+                  <span className="streamName">{displayName}</span>
                   <span className="streamSub">AITuber</span>
                 </div>
               </div>
@@ -2728,9 +2735,9 @@ function App() {
                           ? (message.avatarUrl
                               ? <img src={message.avatarUrl} alt="" referrerPolicy="no-referrer" loading="lazy" />
                               : 'U')
-                          : Array.from(character.name)[0]}
+                          : Array.from(displayName)[0]}
                       </span>
-                      <span>{message.role === 'user' ? message.authorName || labels.user : character.name}</span>
+                      <span>{message.role === 'user' ? message.authorName || labels.user : displayName}</span>
                       <time>{message.at}</time>
                     </header>
                     <p style={isPortraitCanvas ? { fontSize: `${portraitChatFontSize(message.text, liveChatLayout.width)}px` } : undefined}>{message.text}</p>
@@ -3686,6 +3693,10 @@ function App() {
 
         <div className={`panel sceneOverlayPanel${tabHidden('scene')}`}>
           <div className="panelTitle">Theme &amp; Layout</div>
+          <label className="fieldRow debugTextField">
+            <span>アバター名</span>
+            <input type="text" maxLength={24} placeholder={character.name} value={avatarName} onChange={(event) => setAvatarName(event.target.value)} />
+          </label>
           <label className="fieldRow">
             <span>カード表示</span>
             <select value={cardStyle} onChange={(event) => setCardStyle(event.target.value === 'cute' ? 'cute' : 'default')}>

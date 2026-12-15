@@ -2,7 +2,14 @@ import { EventEmitter } from 'node:events'
 import type { IncomingMessage } from 'node:http'
 import { describe, expect, it } from 'vitest'
 
-import { portraitSeed, readRequestBody } from './vite.config'
+import { portraitSeed, readRequestBody, withSharedName } from './vite.config'
+
+describe('withSharedName', () => {
+  it('always takes the name from the landscape settings', () => {
+    expect(withSharedName({ avatarName: 'old', voiceVolume: 35 }, { avatarName: 'ミオ', voiceVolume: 80 }))
+      .toEqual({ avatarName: 'ミオ', voiceVolume: 35 })
+  })
+})
 
 describe('portraitSeed', () => {
   it('carries the look over but not the landscape positions', () => {

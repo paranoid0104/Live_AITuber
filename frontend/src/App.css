@@ -260,12 +260,14 @@
 }
 
 .streamLogoArea {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 14px;
 }
 
 .streamLogoIcon {
+  flex: none;
   width: 52px;
   height: 52px;
   display: grid;
@@ -295,6 +297,7 @@
 }
 
 .streamLogoText {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   /* Keep the gradient text legible on the checked band (text-shadow does not work with background-clip: text). */
@@ -309,6 +312,10 @@
   font-size: 22px;
   font-weight: 700;
   letter-spacing: 2px;
+  /* 長い名前は右上の表示に重ならないところで省略する。 */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .streamSub {
@@ -322,6 +329,7 @@
 }
 
 .streamPills {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 10px;

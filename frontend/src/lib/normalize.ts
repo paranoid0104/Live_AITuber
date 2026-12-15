@@ -153,6 +153,7 @@ export function normalizeFrontendSettings(settings: Partial<FrontendSettings>): 
     losslessFrames: typeof settings.losslessFrames === 'boolean' ? settings.losslessFrames : defaultLosslessFrames,
     mirrorAvatar: typeof settings.mirrorAvatar === 'boolean' ? settings.mirrorAvatar : defaultMirrorAvatar,
     cardStyle: settings.cardStyle === 'cute' ? 'cute' : defaultCardStyle,
+    avatarName: typeof settings.avatarName === 'string' ? settings.avatarName : '',
     autoIdleSpeech: normalizeAutoIdleSpeech(settings.autoIdleSpeech),
   }
   return normalized
