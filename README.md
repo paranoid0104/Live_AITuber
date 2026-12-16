@@ -149,8 +149,19 @@ voice:
 
 - 初回はモデル (約 420MB) を Hugging Face からダウンロードします。モデルに付属する Python コードも実行するので、確認済みの版に固定しています
 - オンにしてから効くまで、モデルの準備に数十秒〜1 分ほどかかります。その間も顔は動きます
-- VRAM を約 0.8GB 追加で使い、顔のフレームレートは下がります (実測: RTX 5070 で 27 → 16fps、RTX 3060 で 11 → 9fps)
+- VRAM を約 0.8GB 追加で使い、顔のフレームレートは約 2 割下がります (RTX 3060 の実測で 11 → 9fps)
 - 選択は保存され、次の起動でも使われます。オフにしたあと VRAM を空けるには再起動してください
+
+#### TensorRT で軽くする (任意)
+
+モデルを自分の GPU 用に変換しておくと、フレームレートの低下は約 5% (RTX 5070 の実測で 27 → 25.5fps)、オンにしてから効くまでの時間は数秒になります。`face-react` フォルダで次を実行し (数分かかります)、終わったら再起動してください。
+
+```bat
+.venv\Scripts\python.exe -m pip install tensorrt-cu12 onnx onnxscript
+.venv\Scripts\python.exe tools\build_birefnet_trt.py --verify-image ..\characters\sample\face.png
+```
+
+変換した結果は、同じ種類の GPU でだけ使えます。GPU を替えたときや読み込めなかったときは自動で元の方式に戻るので、もう一度変換してください。
 
 ## 配信の始め方
 
