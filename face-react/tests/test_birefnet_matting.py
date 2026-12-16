@@ -21,6 +21,7 @@ from birefnet_matting import (
     MASK_PACK_WIDTH,
     composite_frame_with_alpha,
     pack_frame_with_mask,
+    whiten_background,
 )
 
 
@@ -49,6 +50,33 @@ class PackTests(unittest.TestCase):
         packed_2d = pack_frame_with_mask(image, mask_2d)
         packed_3d = pack_frame_with_mask(image, mask_3d)
         np.testing.assert_array_equal(packed_2d, packed_3d)
+
+
+class WhitenBackgroundTests(unittest.TestCase):
+    def scene(self, background):
+        """左半分が背景、中央に半透明の縁 (alpha 128)、右半分が被写体 (200, 180, 160) の絵。"""
+        subject = np.array([200, 180, 160], dtype=np.float32)
+        mask = np.zeros((512, 512), dtype=np.uint8)
+        mask[:, 256:] = 255
+        mask[:, 250:256] = 128
+        a = mask[..., None] / 255.0
+        frame = subject * a + np.array(background, dtype=np.float32) * (1 - a)
+        return frame.round().astype(np.uint8), mask, subject
+
+    def test_edge_keeps_subject_color_on_any_background(self):
+        for background in ((255, 255, 255), (200, 200, 200), (20, 90, 40)):
+            frame, mask, subject = self.scene(background)
+            rgba = composite_frame_with_alpha(whiten_background(frame, mask), mask)
+            self.assertLessEqual(np.abs(rgba[:, 250:256, :3] - subject).max(), 4, background)
+            np.testing.assert_array_equal(rgba[:, 256:, :3], frame[:, 256:])
+
+    def test_white_background_is_unchanged(self):
+        frame, mask, _ = self.scene((255, 255, 255))
+        np.testing.assert_array_equal(whiten_background(frame, mask), frame)
+
+    def test_no_background_pixels(self):
+        frame = np.full((8, 8, 3), 90, dtype=np.uint8)
+        np.testing.assert_array_equal(whiten_background(frame, np.full((8, 8), 128, np.uint8)), frame)
 
 
 class CompositeTests(unittest.TestCase):

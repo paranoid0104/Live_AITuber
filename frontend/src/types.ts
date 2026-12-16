@@ -25,6 +25,10 @@ export type HealthPayload = {
   cuda_device_name?: string | null
   enable_image_restoration?: boolean
   image_restoration_mode?: ImageRestorationMode
+  // Frames requested with `mask=1` currently come back with a background mask.
+  birefnet_enabled?: boolean
+  birefnet_state?: 'off' | 'loading' | 'on' | 'error'
+  birefnet_error?: string | null
 }
 
 

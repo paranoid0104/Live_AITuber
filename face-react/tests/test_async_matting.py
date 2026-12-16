@@ -99,6 +99,31 @@ class TestAsyncMatting(unittest.TestCase):
         self.assertEqual(mask.shape, (16, 16))
         self.assertEqual(mask[0, 0], 5)
 
+    def test_infers_only_on_worker_threads(self):
+        # cudnn.benchmark の計測はスレッドごとなので、描画スレッドで推論すると顔が数十秒止まる。
+        names = []
+
+        class Recording(FakeMatting):
+            def infer(self, frame):
+                names.append(threading.current_thread().name)
+                return super().infer(frame)
+
+        worker = AsyncBiRefNetMatting(Recording(), [Recording()], warm_frame=frame(1))
+        self.assertEqual(sorted(names), ["birefnet-async-0", "birefnet-async-1"])
+        self.assertEqual(worker.get_mask(frame(3))[0, 0], 3)
+        worker.invalidate()
+        self.assertEqual(worker.get_mask(frame(4))[0, 0], 4)
+        self.assertNotIn(threading.current_thread().name, names)
+
+    def test_failed_inference_returns_none(self):
+        class Failing(FakeMatting):
+            def infer(self, frame):
+                raise RuntimeError("out of memory")
+
+        self.assertIsNone(AsyncBiRefNetMatting(Failing()).get_mask(frame(1)))
+        with self.assertRaises(RuntimeError):
+            AsyncBiRefNetMatting(Failing(), warm_frame=frame(1))
+
     def test_stats_reports_async(self):
         worker = AsyncBiRefNetMatting(FakeMatting())
         self.assertTrue(worker.stats()["async"])

@@ -7,6 +7,7 @@ import random
 import re
 import shutil
 import sys
+import threading
 import time
 import unicodedata
 import urllib.error
@@ -36,6 +37,7 @@ from birefnet_matting import (
     BiRefNetMatting,
     composite_frame_with_alpha,
     pack_frame_with_mask,
+    whiten_background,
 )
 import hybrid_alpha
 import input_guard
@@ -543,6 +545,16 @@ AVATAR_UPLOAD_MAX_BYTES = 30 * 1024 * 1024
 # modification time), so pointing `image` elsewhere, starting another character, or saving a
 # new picture over that file goes back to the yaml's face.
 AVATAR_CURRENT_PATH = AVATAR_UPLOAD_DIR / "current.json"
+# BiRefNet on/off as last chosen in the settings page. Until a choice is saved, BIREFNET_ENABLED decides.
+BIREFNET_CHOICE_PATH = AVATAR_UPLOAD_DIR.parent / "birefnet.json"
+
+
+def saved_birefnet_choice(path: Path = BIREFNET_CHOICE_PATH) -> bool | None:
+    try:
+        enabled = json.loads(path.read_text(encoding="utf-8")).get("enabled")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return enabled if isinstance(enabled, bool) else None
 
 
 def _mtime_ns(path: Path) -> int | None:
@@ -1543,10 +1555,11 @@ def prepare_frame_encode(
             # PNG はアルファチャンネルを持てるので、JPEG 用の packed (RGB+マスク
             # 連結) ではなく RGBA に直接焼き込む (composite_frame_with_alpha)。
             # フロントはこれを見て白キー/de-fringe を丸ごとスキップする。
+            frame = whiten_background(image, mask)
             if image_format == "PNG":
-                frame = composite_frame_with_alpha(image, mask, defringe=True)
+                frame = composite_frame_with_alpha(frame, mask, defringe=True)
             else:
-                frame = pack_frame_with_mask(image, mask)
+                frame = pack_frame_with_mask(frame, mask)
         # packed の品質は PACKED_JPEG_QUALITY で調整可 (品質/fps トレードオフ検証用)。
         # q80 は顔の圧縮ノイズが知覚された (2026-07-18)。エンコードは q95 でも
         # 0.5ms で不変、コストはペイロード増 (q85=40KB → q95=60KB) のデコード側のみ。
@@ -1703,9 +1716,14 @@ class ChatbotPortraitServer:
                 self.u2netp = None
                 self.u2netp_enabled = False
 
-        birefnet_requested = os.environ.get("BIREFNET_ENABLED", "0").strip().lower() in (
-            "1", "true", "yes", "on",
-        )
+        self.birefnet_wanted = False
+        self.birefnet_loading = False
+        self.birefnet_error: str | None = None
+        birefnet_requested = saved_birefnet_choice()
+        if birefnet_requested is None:
+            birefnet_requested = os.environ.get("BIREFNET_ENABLED", "0").strip().lower() in (
+                "1", "true", "yes", "on",
+            )
         # hybrid_alpha が両アバターとも手作業切り抜き PNG から α を取れるなら、
         # BiRefNet は要らない (VRAM 節約)。判定は拡張子ではなく実際に読めるかで行う
         # -- avatar.jpg のような従来 JPG アバターは load_avatar_alpha が None を
@@ -1714,24 +1732,12 @@ class ChatbotPortraitServer:
             hybrid_alpha.load_avatar_alpha(self.avatar_path) is not None
             and hybrid_alpha.load_avatar_alpha(self.lip_avatar_path) is not None
         )
-        if birefnet_requested or (self.hybrid_alpha_enabled and not hybrid_png_covers_both):
-            try:
-                self.matting = BiRefNetMatting()
-                warm_frame = np.array(Image.open(self.avatar_path).convert("RGB"))
-                self.matting.warm(warm_frame)
-                if not self.hybrid_alpha_enabled and os.environ.get("BIREFNET_ASYNC", "1").strip().lower() in ("1", "true", "yes", "on"):
-                    # BIREFNET_WORKERS=2: second model instance pipelines
-                    # inferences ping-pong style -- mask refresh interval
-                    # approaches half of one inference at the cost of ~450MB
-                    # extra VRAM. Latency per mask is unchanged.
-                    workers = max(1, int(os.environ.get("BIREFNET_WORKERS", "1")))
-                    extra = [BiRefNetMatting() for _ in range(workers - 1)]
-                    self.matting_worker = AsyncBiRefNetMatting(self.matting, extra)
-                    print(f"[birefnet] async mask worker x{workers} started on {self.matting.device}")
-            except Exception as exc:
-                print(f"[birefnet] disabled (init failed): {exc}")
-                self.matting = None
-                self.matting_worker = None
+        if self.hybrid_alpha_enabled and (birefnet_requested or not hybrid_png_covers_both):
+            # 直後のソースアルファ計算でモデルを使うので、読み込みを待つ。
+            self.birefnet_wanted = True
+            self._load_birefnet()
+        elif birefnet_requested:
+            self.set_birefnet(True)
 
         if self.hybrid_alpha_enabled:
             self._compute_hybrid_src_alpha(self.idle_psi, self.avatar_path)
@@ -1746,6 +1752,51 @@ class ChatbotPortraitServer:
                 f"[hybrid_alpha] enabled, idle_source={idle_source}, lip_source={lip_source}, "
                 f"birefnet_loaded={self.matting is not None}"
             )
+
+    def _load_birefnet(self) -> None:
+        try:
+            matting = BiRefNetMatting()
+            warm_frame = np.array(Image.open(self.avatar_path).convert("RGB"))
+            if not self.hybrid_alpha_enabled and os.environ.get("BIREFNET_ASYNC", "1").strip().lower() in ("1", "true", "yes", "on"):
+                # BIREFNET_WORKERS=2: second model instance pipelines
+                # inferences ping-pong style -- mask refresh interval
+                # approaches half of one inference at the cost of ~450MB
+                # extra VRAM. Latency per mask is unchanged.
+                workers = max(1, int(os.environ.get("BIREFNET_WORKERS", "1")))
+                extra = [BiRefNetMatting() for _ in range(workers - 1)]
+                self.matting_worker = AsyncBiRefNetMatting(matting, extra, warm_frame=warm_frame)
+                print(f"[birefnet] async mask worker x{workers} started on {matting.device}")
+            else:
+                matting.warm(warm_frame)
+            # matting を入れた瞬間から描画側が使い始めるので、ワーカーの後に入れる。
+            self.matting = matting
+            # 読み込み中にオフへ戻されていればオフにする。
+            matting.enabled = self.birefnet_wanted
+            self.birefnet_error = None
+        except Exception as exc:
+            print(f"[birefnet] disabled (init failed): {exc}")
+            self.birefnet_error = str(exc) or type(exc).__name__
+        finally:
+            self.birefnet_loading = False
+
+    def set_birefnet(self, enabled: bool) -> None:
+        """BiRefNet の切り替え。初回のオンは裏でモデルを読み込み (未取得ならダウンロードも)、その間は
+        マスク無しで描画を続ける。オフにしてもモデルは VRAM に残る (次の起動では読み込まない)。"""
+        self.birefnet_wanted = enabled
+        if self.matting is not None:
+            self.matting.enabled = enabled
+            self.invalidate_mask_cache()
+        elif enabled and not self.birefnet_loading:
+            self.birefnet_loading = True
+            self.birefnet_error = None
+            threading.Thread(target=self._load_birefnet, daemon=True, name="birefnet-load").start()
+
+    def birefnet_state(self) -> str:
+        if not self.birefnet_wanted:
+            return "off"
+        if self.birefnet_loading:
+            return "loading"
+        return "on" if self.matting is not None else "error"
 
     def matting_active(self) -> bool:
         if getattr(self, "u2netp", None) is not None and getattr(self, "u2netp_enabled", False):
@@ -2911,6 +2962,8 @@ def create_app(
             "enable_image_restoration": server.image_restoration_mode != "off",
             "image_restoration_mode": server.image_restoration_mode,
             "birefnet_enabled": server.matting_active(),
+            "birefnet_state": server.birefnet_state(),
+            "birefnet_error": server.birefnet_error,
             "birefnet_device": server.matting.device if server.matting else None,
             "birefnet_model": server.matting.model_id if server.matting else None,
         }
@@ -2918,7 +2971,12 @@ def create_app(
     @app.get("/debug/birefnet")
     async def get_birefnet_settings():
         if server.matting is None:
-            return {"initialized": False, "enabled": False}
+            return {
+                "initialized": False,
+                "enabled": False,
+                "state": server.birefnet_state(),
+                "error": server.birefnet_error,
+            }
         stats = (
             server.matting_worker.stats()
             if server.matting_worker is not None
@@ -2926,6 +2984,7 @@ def create_app(
         )
         return {
             "initialized": True,
+            "state": server.birefnet_state(),
             "async": server.matting_worker is not None,
             "reuse_frames": server.mask_reuse_frames,
             **stats,
@@ -2950,21 +3009,13 @@ def create_app(
 
     @app.put("/debug/birefnet")
     async def set_birefnet_settings(settings: BiRefNetSettings):
-        if server.matting is None:
-            raise HTTPException(
-                status_code=409,
-                detail="BiRefNet worker not initialized (start server with BIREFNET_ENABLED=1).",
-            )
-        server.matting.enabled = settings.enabled
+        server.set_birefnet(settings.enabled)
+        BIREFNET_CHOICE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        BIREFNET_CHOICE_PATH.write_text(json.dumps({"enabled": settings.enabled}), encoding="utf-8")
         if settings.reuse_frames is not None:
             server.mask_reuse_frames = max(1, settings.reuse_frames)
             server.invalidate_mask_cache()
-        return {
-            "initialized": True,
-            "async": server.matting_worker is not None,
-            "reuse_frames": server.mask_reuse_frames,
-            **server.matting.stats(),
-        }
+        return await get_birefnet_settings()
 
     def hybrid_alpha_source(psi) -> str | None:
         if getattr(psi, "src_alpha", None) is None:

@@ -50,6 +50,9 @@ import cv2
 import numpy as np
 
 DEFAULT_MODEL_ID = "ZhengPeng7/BiRefNet_512x512"
+# trust_remote_code でモデル側の Python も実行するので、確認済みの版に固定する
+# (BIREFNET_MODEL_ID で別のモデルを指定したときは固定しない)。
+DEFAULT_MODEL_REVISION = "678c37f9158280a2b3000b566ecd12bfbfd1a09c"
 # マスクは64x64 flow由来の低周波情報なので、幅256への縮小でも視覚劣化はない。
 MASK_PACK_WIDTH = 256
 
@@ -84,6 +87,38 @@ def pack_frame_with_mask(image: np.ndarray, mask: np.ndarray) -> np.ndarray:
         mask = mask[..., 0]
     small_mask = cv2.resize(mask, (MASK_PACK_WIDTH, mask.shape[0]), interpolation=cv2.INTER_AREA)
     return np.concatenate([image, np.repeat(small_mask[..., None], 3, axis=2)], axis=1)
+
+
+def whiten_background(frame_rgb: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """背景を白に置き換えたフレームを返す (縁の半透明画素は、混ざった背景色の分だけ白へ寄せる)。
+
+    縁の de-fringe (composite_frame_with_alpha とフロントの applyServerAlphaMask) は「背景は白」を
+    前提に元の色を逆算するので、灰色や写真の背景のままだと縁が黒ずむ。ここで白い背景の上の絵に
+    直しておけば、どちらの式もそのまま使える。背景色は近くの背景画素の平均 (元から白なら無変化)。
+    """
+    if mask.ndim == 3:
+        mask = mask[..., 0]
+    background = mask == 0
+    if not background.any():
+        return frame_rgb
+    # 背景色はなだらかに変わる前提で、4 画素おきに拾って見積もる
+    weight = background[::4, ::4].astype(np.float32)
+    small = cv2.resize(frame_rgb[::4, ::4] * weight[..., None], (64, 64), interpolation=cv2.INTER_AREA)
+    small_weight = cv2.resize(weight, (64, 64), interpolation=cv2.INTER_AREA)
+    total = cv2.GaussianBlur(small_weight, (15, 15), 0)[..., None]
+    # 近くに背景画素が無い場所は白とみなす (補正なし)
+    local = np.where(total > 1e-3, cv2.GaussianBlur(small, (15, 15), 0) / np.maximum(total, 1e-3), 255.0)
+
+    out = frame_rgb.copy()
+    out[background] = 255
+    rows, cols = np.nonzero((mask > 0) & (mask < 255))
+    if rows.size:
+        height, width = mask.shape
+        bg = local[rows * 64 // height, cols * 64 // width]
+        transparency = 1.0 - mask[rows, cols].astype(np.float32)[:, None] / 255.0
+        mixed = frame_rgb[rows, cols] + (255.0 - bg) * transparency
+        out[rows, cols] = np.clip(mixed, 0.0, 255.0).round().astype(np.uint8)
+    return out
 
 
 def composite_frame_with_alpha(
@@ -188,7 +223,12 @@ class BiRefNetMatting:
                 self.device = fallback
 
         model = AutoModelForImageSegmentation.from_pretrained(
-            self.model_id, trust_remote_code=True
+            self.model_id,
+            revision=DEFAULT_MODEL_REVISION if self.model_id == DEFAULT_MODEL_ID else None,
+            trust_remote_code=True,
+            # 省略すると読み込み中だけ torch の既定 dtype が (プロセス全体で) float16 になり、
+            # 同時に走っている顔の描画を壊す。半精度化は下の half() で行う。
+            dtype=torch.float32,
         )
         model.eval()
         if self.fp16 and self.device.startswith("cuda"):
@@ -344,15 +384,26 @@ class AsyncBiRefNetMatting:
     Completion order is guarded by a submission sequence number so a slower,
     older inference never overwrites a newer completed mask.
 
-    Cold start (no mask yet) and shape changes infer synchronously on the
-    caller thread on instance 0, serialized with its worker via a per-instance
-    lock. invalidate() (avatar swaps) drops the cached mask so the next
-    get_mask() blocks for a fresh one instead of serving a mask shaped for
-    the previous avatar; the sequence guard also rejects any in-flight result
-    from before the swap.
+    Cold start (no mask yet) and shape changes block the caller until a worker
+    has finished the mask for that frame (None if that inference failed).
+    invalidate() (avatar swaps) drops the cached mask so the next get_mask()
+    blocks for a fresh one instead of serving a mask shaped for the previous
+    avatar; the sequence guard also rejects any in-flight result from before
+    the swap.
+
+    Inference only ever runs on the worker threads. cudnn.benchmark keeps its
+    per-layer measurements per thread, and taking them while the face is being
+    rendered on the same GPU costs ~20 s: pass warm_frame to have every worker
+    do that before the constructor returns, and never call infer() from the
+    render thread.
     """
 
-    def __init__(self, matting: BiRefNetMatting, extra: list[BiRefNetMatting] | None = None):
+    def __init__(
+        self,
+        matting: BiRefNetMatting,
+        extra: list[BiRefNetMatting] | None = None,
+        warm_frame: np.ndarray | None = None,
+    ):
         self.mattings = [matting] + list(extra or [])
         self.matting = matting  # instance 0; kept for device/model introspection
         # 推論完了から次の推論開始までの最小間隔。TensorRT 化で 1 推論が 250ms から
@@ -361,13 +412,16 @@ class AsyncBiRefNetMatting:
         # マスクの鮮度より配信 fps を優先するためのスロットル。0 で無効。
         self._min_interval = max(0.0, float(os.environ.get("BIREFNET_MIN_INTERVAL_MS", "100"))) / 1000.0
         self._last_done = 0.0
-        self._locks = [threading.Lock() for _ in self.mattings]
-        self._state_lock = threading.Lock()
+        self._state_lock = threading.Condition()
         self._new_frame = threading.Event()
         self._pending: tuple[int, np.ndarray] | None = None
         self._mask: np.ndarray | None = None
         self._mask_seq = 0
         self._submit_seq = 0
+        self._failed_seq = 0
+        self._warm_frame = warm_frame
+        self._warmed = 0
+        self._warm_error: Exception | None = None
         self._threads = []
         for index in range(len(self.mattings)):
             thread = threading.Thread(
@@ -375,26 +429,30 @@ class AsyncBiRefNetMatting:
             )
             thread.start()
             self._threads.append(thread)
+        if warm_frame is not None:
+            with self._state_lock:
+                self._state_lock.wait_for(
+                    lambda: self._warm_error is not None or self._warmed == len(self.mattings)
+                )
+            if self._warm_error is not None:
+                raise self._warm_error
 
-    def get_mask(self, frame_rgb: np.ndarray) -> np.ndarray:
+    def get_mask(self, frame_rgb: np.ndarray) -> np.ndarray | None:
         with self._state_lock:
             self._submit_seq += 1
             seq = self._submit_seq
             self._pending = (seq, frame_rgb)
         self._new_frame.set()
 
+        def fits(mask: np.ndarray | None) -> bool:
+            return mask is not None and mask.shape == frame_rgb.shape[:2]
+
         mask = self._mask
-        if mask is None or mask.shape != frame_rgb.shape[:2]:
-            with self._locks[0]:
-                # re-check: a worker may have produced a valid mask while
-                # this thread waited for the lock
+        if not fits(mask):
+            with self._state_lock:
+                self._state_lock.wait_for(lambda: fits(self._mask) or self._failed_seq >= seq)
                 mask = self._mask
-                if mask is None or mask.shape != frame_rgb.shape[:2]:
-                    mask = self.mattings[0].infer(frame_rgb)
-                    with self._state_lock:
-                        self._mask = mask
-                        self._mask_seq = seq
-        return mask
+        return mask if fits(mask) else None
 
     def invalidate(self) -> None:
         with self._state_lock:
@@ -404,12 +462,24 @@ class AsyncBiRefNetMatting:
 
     def _loop(self, index: int) -> None:
         matting = self.mattings[index]
-        lock = self._locks[index]
+        if self._warm_frame is not None:
+            error = None
+            try:
+                matting.infer(self._warm_frame)
+            except Exception as exc:
+                error = exc
+            with self._state_lock:
+                self._warmed += 1
+                self._warm_error = self._warm_error or error
+                self._state_lock.notify_all()
+            if error is not None:
+                return
         while True:
             self._new_frame.wait()
             # スロットル。ここで待つのは _pending を取り出す前なので、待っている間に
             # 届いたフレームで _pending が上書きされ、常に最新フレームを推論できる。
-            if self._min_interval > 0.0:
+            # マスクがまだ無いときは描画側が待っているので、すぐ推論する。
+            if self._min_interval > 0.0 and self._mask is not None:
                 remaining = self._min_interval - (time.perf_counter() - self._last_done)
                 if remaining > 0.0:
                     time.sleep(remaining)
@@ -421,17 +491,20 @@ class AsyncBiRefNetMatting:
                 continue
             seq, frame = item
             try:
-                with lock:
-                    mask = matting.infer(frame)
+                mask = matting.infer(frame)
                 self._last_done = time.perf_counter()
             except Exception:
                 print("[birefnet] async worker inference failed:")
                 traceback.print_exc()
+                with self._state_lock:
+                    self._failed_seq = max(self._failed_seq, seq)
+                    self._state_lock.notify_all()
                 continue
             with self._state_lock:
                 if seq > self._mask_seq:
                     self._mask = mask
                     self._mask_seq = seq
+                    self._state_lock.notify_all()
 
     def stats(self) -> dict:
         merged = self.mattings[0].stats()

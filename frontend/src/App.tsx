@@ -217,6 +217,7 @@ function App() {
     }
   }, [])
   const [health, setHealth] = useState<HealthPayload | null>(null)
+  const serverMattingActive = health?.birefnet_enabled !== false
   const [mode, setMode] = useState<AppMode>('idle')
   const [input, setInput] = useState('こんにちは')
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -1175,7 +1176,8 @@ function App() {
         // opaque-but-near-white pixel (e.g. the collar), since it can't tell
         // "already transparent" from "white background". Skip chroma
         // entirely in that case; SAM debug masking below is unaffected.
-        const serverAlphaBaked = losslessFramesRef.current && chromaServerMask
+        // With matting off on the server the PNG has no alpha, so it still needs the key below.
+        const serverAlphaBaked = losslessFramesRef.current && chromaServerMask && serverMattingActive
         // Server-mask frames arrive packed as [RGB (square, sourceHeight wide) |
         // downsized BiRefNet mask] side by side, so the packed image is wider
         // than it is tall; plain square frames from an older/disabled server
@@ -1383,7 +1385,7 @@ function App() {
       active = false
       if (fadeRaf) window.cancelAnimationFrame(fadeRaf)
     }
-  }, [backgroundKind, backgroundSampleColor, backgroundUrl, backgroundVersion, chromaColor, chromaEnabled, chromaServerMask, chromaSoftness, chromaTolerance, chromaWhiteOnly, faceCrossfade, gazeMode, gazePointer, portraitKind, portraitOffset, portraitScale, portraitUrl, session, shouldRenderCanvas, speechCardLayout, starParticlesEnabled, themeColors.canvasBackground, speechBackground, speechTextColor, speechOutline, showStarFps, starFps, mirrorAvatar, chromaDefringe, measureFaceFps])
+  }, [backgroundKind, backgroundSampleColor, backgroundUrl, backgroundVersion, chromaColor, chromaEnabled, chromaServerMask, serverMattingActive, chromaSoftness, chromaTolerance, chromaWhiteOnly, faceCrossfade, gazeMode, gazePointer, portraitKind, portraitOffset, portraitScale, portraitUrl, session, shouldRenderCanvas, speechCardLayout, starParticlesEnabled, themeColors.canvasBackground, speechBackground, speechTextColor, speechOutline, showStarFps, starFps, mirrorAvatar, chromaDefringe, measureFaceFps])
 
   // OBS のブラウザソースでは FPS オーバーレイを出せない (配信画面に焼き込まれる)。
   // canvasWindow 側から実測 fps だけサーバーへ送り、GET /debug/client_fps で確認できる
@@ -1519,6 +1521,20 @@ function App() {
 
   // サーバーマスク(ハイブリッドアルファ)前提の既定値。汎用色キーを触って白い襟や
   // 肌のハイライトが半透明化したときの復帰用。
+  const toggleBirefnet = useCallback(async (enabled: boolean) => {
+    if (enabled) setChromaServerMask(true)
+    try {
+      await requestJson('/debug/birefnet', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      })
+      await loadHealth()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }, [loadHealth])
+
   const applyRecommendedChroma = useCallback(() => {
     const recommended: ChromaSettings = {
       ...defaultChromaSettings,
@@ -3419,11 +3435,17 @@ function App() {
           <label className="toggleRow">
             <input
               type="checkbox"
-              checked={chromaServerMask}
-              onChange={(event) => setChromaServerMask(event.target.checked)}
+              checked={chromaServerMask && (health?.birefnet_state ?? 'off') !== 'off'}
+              onChange={(event) => void toggleBirefnet(event.target.checked)}
             />
-            サーバーマスク (サーバー側で背景を抜く) — 推奨ON
+            BiRefNet で背景を切り抜く (白以外の背景も可)
           </label>
+          {health?.birefnet_state === 'loading' && (
+            <div className="hintRow">BiRefNet を準備しています (1 分ほど。初回は約 420MB のダウンロードがあります)。</div>
+          )}
+          {health?.birefnet_state === 'error' && (
+            <div className="hintRow">BiRefNet を使えませんでした: {health.birefnet_error}</div>
+          )}
           <label className="toggleRow">
             <input
               type="checkbox"
@@ -3433,7 +3455,7 @@ function App() {
                 if (event.target.checked) setChromaEnabled(true)
               }}
             />
-            白ソフトキー (RGB 252+) — サーバーマスク未着時のフォールバック
+            白ソフトキー (RGB 252+) — BiRefNet を使わないとき
           </label>
           <label className="fieldRow">
             <span>Key (汎用色キー用)</span>
@@ -3477,12 +3499,6 @@ function App() {
           <button type="button" className="iconButton fullWidth" onClick={applyRecommendedChroma}>
             推奨設定に戻す
           </button>
-          {!chromaServerMask && (
-            <div className="hintRow">
-              サーバーマスクOFF: 下のキー処理が白い襟・肌のハイライトを半透明にします
-              (中抜け)。ONに戻すと解消します。
-            </div>
-          )}
         </div>
 
         <div className={`panel metricsPanel${tabHidden('broadcast')}`}>
