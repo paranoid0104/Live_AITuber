@@ -26,7 +26,7 @@ export function useBgm(volume: number, muted: boolean) {
 
     // Browsers (not OBS) refuse to start sound before the first click or key press.
     const start = () => {
-      if (context.state !== 'running') void context.resume()
+      if (context.state !== 'running') void context.resume().catch(() => undefined)
       if (audio.paused) void audio.play().catch(() => undefined)
     }
     start()
