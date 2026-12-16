@@ -209,7 +209,6 @@ class BiRefNetMatting:
 
     def _load_model(self) -> None:
         import torch
-        from transformers import AutoModelForImageSegmentation
 
         if self.device.startswith("cuda"):
             index = int(self.device.split(":")[1]) if ":" in self.device else 0
@@ -222,21 +221,24 @@ class BiRefNetMatting:
                 )
                 self.device = fallback
 
-        model = AutoModelForImageSegmentation.from_pretrained(
-            self.model_id,
-            revision=DEFAULT_MODEL_REVISION if self.model_id == DEFAULT_MODEL_ID else None,
-            trust_remote_code=True,
-            # 省略すると読み込み中だけ torch の既定 dtype が (プロセス全体で) float16 になり、
-            # 同時に走っている顔の描画を壊す。半精度化は下の half() で行う。
-            dtype=torch.float32,
-        )
-        model.eval()
-        if self.fp16 and self.device.startswith("cuda"):
-            model.half()
-        else:
-            self.fp16 = False
-        model.to(self.device)
-        self._model = model
+        self.fp16 = self.fp16 and self.device.startswith("cuda")
+        # TensorRT エンジンがあれば PyTorch の重みは使わないので読み込まない (VRAM 約 440MB と準備時間の節約)
+        if self._load_trt_runner() is None:
+            from transformers import AutoModelForImageSegmentation
+
+            model = AutoModelForImageSegmentation.from_pretrained(
+                self.model_id,
+                revision=DEFAULT_MODEL_REVISION if self.model_id == DEFAULT_MODEL_ID else None,
+                trust_remote_code=True,
+                # 省略すると読み込み中だけ torch の既定 dtype が (プロセス全体で) float16 になり、
+                # 同時に走っている顔の描画を壊す。半精度化は下の half() で行う。
+                dtype=torch.float32,
+            )
+            model.eval()
+            if self.fp16:
+                model.half()
+            model.to(self.device)
+            self._model = model
         dtype = torch.float16 if self.fp16 else torch.float32
         self._mean = torch.tensor([0.485, 0.456, 0.406], device=self.device, dtype=dtype).view(1, 3, 1, 1)
         self._std = torch.tensor([0.229, 0.224, 0.225], device=self.device, dtype=dtype).view(1, 3, 1, 1)
@@ -252,7 +254,7 @@ class BiRefNetMatting:
             self._stream.wait_stream(torch.cuda.current_stream(self.device))
         print(
             f"[birefnet] loaded {self.model_id} on {self.device} fp16={self.fp16}"
-            f" side_stream={self._stream is not None}"
+            f" tensorrt={self._trt_runner is not None} side_stream={self._stream is not None}"
         )
 
     def _load_trt_runner(self):
@@ -268,6 +270,10 @@ class BiRefNetMatting:
             return None
         if os.environ.get("BIREFNET_TRT", "1").strip().lower() in ("0", "false", "off"):
             print("[birefnet] TensorRT disabled by BIREFNET_TRT; using PyTorch.")
+            self._trt_unavailable = True
+            return None
+        if self.model_id != DEFAULT_MODEL_ID:
+            print(f"[birefnet] the TensorRT engine is built from {DEFAULT_MODEL_ID}; using PyTorch for {self.model_id}.")
             self._trt_unavailable = True
             return None
         if self.input_size != TRT_INPUT_SIZE:
@@ -362,6 +368,7 @@ class BiRefNetMatting:
             "device": self.device,
             "model_id": self.model_id,
             "fp16": self.fp16,
+            "tensorrt": self._trt_runner is not None,
             "input_size": self.input_size,
             "infer_count": self.stats_infer_count,
             "last_infer_ms": round(self.stats_last_infer_ms, 2),

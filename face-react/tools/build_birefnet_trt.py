@@ -53,7 +53,12 @@ import torch
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
-from birefnet_matting import DEFAULT_MODEL_ID, TRT_ENGINE_NAME, TRT_INPUT_SIZE  # noqa: E402
+from birefnet_matting import (  # noqa: E402
+    DEFAULT_MODEL_ID,
+    DEFAULT_MODEL_REVISION,
+    TRT_ENGINE_NAME,
+    TRT_INPUT_SIZE,
+)
 
 ONNX_NAME = "birefnet_512.onnx"
 
@@ -101,7 +106,11 @@ def export_onnx(onnx_path: Path, model_id: str) -> None:
     from transformers import AutoModelForImageSegmentation
 
     print(f"loading {model_id} (cpu, fp32) ...")
-    model = AutoModelForImageSegmentation.from_pretrained(model_id, trust_remote_code=True)
+    model = AutoModelForImageSegmentation.from_pretrained(
+        model_id,
+        revision=DEFAULT_MODEL_REVISION if model_id == DEFAULT_MODEL_ID else None,
+        trust_remote_code=True,
+    )
     model.eval().float()
     wrapper = _MaskOnly(model).eval()
 

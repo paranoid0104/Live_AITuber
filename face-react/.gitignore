@@ -17,3 +17,4 @@ viewers.db
 input_guard_model.json
 # downloaded by the LivePortrait e2e tests
 tests/test_expression.mp4
+tools/onnx_tensorrt/onnx/
