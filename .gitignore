@@ -10,7 +10,4 @@ pretrained_models/
 *.engine
 chat-reader/output/
 
-# your own background music etc.
-/asset/
-
 Style-Bert-VITS2/

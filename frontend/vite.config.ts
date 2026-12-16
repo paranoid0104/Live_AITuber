@@ -9,7 +9,7 @@ import path from 'node:path'
 const broadcastOutputDir = path.resolve(__dirname, '..', 'chat-reader', 'output')
 const broadcastLatestCommentPath = path.join(broadcastOutputDir, 'latest_comment.json')
 
-// Looped as background music by src/hooks/useBgm.ts when the file exists (asset/ is git-ignored).
+// Looped as background music by src/hooks/useBgm.ts when the file exists.
 const bgmPath = path.resolve(__dirname, '..', 'asset', 'BGM', 'bgm.mp3')
 
 // Settings written by the dev middleware live inside this directory (git-ignored).
