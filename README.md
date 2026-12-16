@@ -163,6 +163,27 @@ voice:
 
 変換した結果は、同じ種類の GPU でだけ使えます。GPU を替えたときや読み込めなかったときは自動で元の方式に戻るので、もう一度変換してください。
 
+### 顔の描画を TensorRT で速くする (任意)
+
+NVIDIA の GPU なら、顔を描くモデルを自分の GPU 用に変換しておくと、フレームレートが上がります。RTX 5070 の実測 (画面 1 枚) は次のとおりです。
+
+| Image Restoration (設定の「アバター」タブ) | 変換前 | 変換後 |
+|---|---|---|
+| オフ | 約 23fps | 約 41fps |
+| RealESRGAN Face Only | 約 15fps | 約 29fps |
+
+`scripts\stop.bat` で止めてから `face-react` フォルダで次を実行し (3 分ほどかかります)、終わったら起動し直してください。`--image` には自分のキャラクターの画像を指定できます。
+
+```bat
+.venv\Scripts\python.exe -m pip install tensorrt-cu12 onnx onnxscript
+.venv\Scripts\python.exe tools\build_liveportrait_trt.py --image ..\characters\sample\face.png
+.venv\Scripts\python.exe tools\build_realesrgan_trt.py --verify-image ..\characters\sample\face.png
+```
+
+3 行目は、Image Restoration を使わないなら要りません。変換の前後で絵がほぼ同じになるかを調べ、違いが大きければ設置しません。BiRefNet と同じく、変換した結果は同じ種類の GPU でだけ使え、読み込めないときは元の方式で動きます。
+
+顔を表示する画面 (ブラウザのタブや OBS) を複数開くと、フレームレートを分け合います。使わない画面は閉じてください。
+
 ## 配信の始め方
 
 **YouTube のコメントを読むには**、`.env` に次の 2 つを書きます。書いておけば `start.bat` をダブルクリックするだけでコメントを読みます。

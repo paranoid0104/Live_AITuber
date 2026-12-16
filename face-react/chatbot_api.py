@@ -2955,7 +2955,7 @@ def create_app(
             "crop_factor": server.crop_factor,
             "device": server.inferencer.device,
             "cuda_device_name": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
-            "use_tensorrt_hybrid": server.inferencer.use_tensorrt_hybrid,
+            "use_tensorrt_hybrid": server.inferencer.tensorrt_hybrid is not None,
             "tensorrt_engine_dir": server.inferencer.tensorrt_engine_dir,
             "gaze_supported": True,
             "gaze_query": "gaze_x/gaze_y/gaze_roll",
@@ -3880,7 +3880,8 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=7861)
     parser.add_argument("--use_tensorrt_hybrid", action="store_true",
-                        help="Use TensorRT engines for appearance, motion, spade, and stitching; keep warping in PyTorch.")
+                        help="Use TensorRT engines for appearance, motion, spade, and stitching; keep warping in PyTorch. "
+                             "Falls back to PyTorch if the engines are missing or do not load.")
     parser.add_argument("--tensorrt_engine_dir", default=None,
                         help="Directory containing TensorRT .engine files for hybrid mode.")
     args = parser.parse_args()

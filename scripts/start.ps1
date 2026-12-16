@@ -146,7 +146,7 @@ $faceDir = Join-Path $root 'face-react'
 Start-Part 'tts-bridge' $facePy (Q (Join-Path $faceDir 'style_bert_vits2_bridge.py')) $faceDir `
     { Test-Port 5003 }
 
-Start-Part 'face-react' $facePy ("chatbot_api.py --character " + (Q $Character) + " --port 7861 --gpu_index $Gpu") $faceDir `
+Start-Part 'face-react' $facePy ("chatbot_api.py --character " + (Q $Character) + " --port 7861 --gpu_index $Gpu --use_tensorrt_hybrid") $faceDir `
     { Test-Http 'http://127.0.0.1:7861/health' }
 
 if (-not $Video) { $Video = $envVars['YOUTUBE_CHANNEL'] }

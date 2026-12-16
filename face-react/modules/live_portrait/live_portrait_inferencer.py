@@ -108,11 +108,16 @@ class LivePortraitInferencer:
     def load_tensorrt_hybrid(self):
         if not self.use_tensorrt_hybrid:
             return None
-        if self.device != "cuda":
-            raise RuntimeError("TensorRT hybrid mode requires CUDA.")
         if self.tensorrt_hybrid is None:
-            self.tensorrt_hybrid = LivePortraitTensorRTHybrid(self.tensorrt_engine_dir)
-            print(f"Loaded LivePortrait TensorRT hybrid engines: {self.tensorrt_engine_dir}")
+            # エンジンは任意。未作成・GPU を替えた・CUDA なしの時は PyTorch のまま動かす。
+            try:
+                if self.device != "cuda":
+                    raise RuntimeError("TensorRT requires CUDA.")
+                self.tensorrt_hybrid = LivePortraitTensorRTHybrid(self.tensorrt_engine_dir)
+                print(f"Loaded LivePortrait TensorRT hybrid engines: {self.tensorrt_engine_dir}")
+            except Exception as e:
+                print(f"LivePortrait TensorRT engines not used ({e}); using PyTorch."
+                      " Build them with tools/build_liveportrait_trt.py")
         return self.tensorrt_hybrid
 
     @staticmethod
