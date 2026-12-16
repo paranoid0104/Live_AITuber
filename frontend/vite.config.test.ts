@@ -2,7 +2,18 @@ import { EventEmitter } from 'node:events'
 import type { IncomingMessage } from 'node:http'
 import { describe, expect, it } from 'vitest'
 
-import { portraitSeed, readRequestBody, withSharedName } from './vite.config'
+import { parseRange, portraitSeed, readRequestBody, withSharedName } from './vite.config'
+
+describe('parseRange', () => {
+  it('clamps to the file and ignores headers it cannot serve', () => {
+    expect(parseRange('bytes=0-', 100)).toEqual({ start: 0, end: 99 })
+    expect(parseRange('bytes=10-19', 100)).toEqual({ start: 10, end: 19 })
+    expect(parseRange('bytes=90-500', 100)).toEqual({ start: 90, end: 99 })
+    expect(parseRange('bytes=100-', 100)).toBeNull()
+    expect(parseRange('items=0-1', 100)).toBeNull()
+    expect(parseRange(undefined, 100)).toBeNull()
+  })
+})
 
 describe('withSharedName', () => {
   it('always takes the name from the landscape settings', () => {

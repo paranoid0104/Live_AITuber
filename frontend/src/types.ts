@@ -276,6 +276,8 @@ export type FrontendSettings = {
   faceCrossfade: boolean
   // 声の大きさ (0-100%)。HTMLAudioElement.volume に反映 (2026-07-26)。
   voiceVolume: number
+  // BGM (asset/BGM/bgm.mp3) の大きさ (0-100%)。
+  bgmVolume: number
   // 可逆フレーム(PNG)。true で顔フレームを /idle,/speech,/song の *.png で要求し、
   // 右半分にパックしたマスクの非可逆圧縮エッジ劣化を防ぐ。転送量は約10倍になる
   // ため既定 false (JPEG と実配信で A/B するためのトグル、2026-08-02)。

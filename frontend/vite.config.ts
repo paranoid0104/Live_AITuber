@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin, type PreviewServer, type ProxyOptions, type ViteDevServer } from 'vite'
 import react from '@vitejs/plugin-react'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
@@ -8,6 +8,9 @@ import path from 'node:path'
 // chat-reader writes the newest viewer comment here (relative to this directory).
 const broadcastOutputDir = path.resolve(__dirname, '..', 'chat-reader', 'output')
 const broadcastLatestCommentPath = path.join(broadcastOutputDir, 'latest_comment.json')
+
+// Looped as background music by src/hooks/useBgm.ts when the file exists (asset/ is git-ignored).
+const bgmPath = path.resolve(__dirname, '..', 'asset', 'BGM', 'bgm.mp3')
 
 // Settings written by the dev middleware live inside this directory (git-ignored).
 const runtimeStateDir = path.resolve(__dirname, 'tmp')
@@ -87,6 +90,33 @@ export const portraitSeed = (landscape: JsonObject): JsonObject => {
 // The name on screen is the same in both orientations, so it is kept in the landscape file only.
 export const withSharedName = (settings: JsonObject, landscape: JsonObject): JsonObject =>
   ({ ...settings, avatarName: landscape.avatarName })
+
+// Byte range of a `Range: bytes=start-end` header, or null to send the whole file.
+// The browser can only loop audio it is able to seek in, which needs range requests.
+export const parseRange = (header: string | undefined, size: number): { start: number; end: number } | null => {
+  const match = /^bytes=(\d+)-(\d*)$/.exec(header ?? '')
+  if (!match) return null
+  const start = Number(match[1])
+  const end = Math.min(match[2] ? Number(match[2]) : size - 1, size - 1)
+  return start <= end ? { start, end } : null
+}
+
+const handleBgm = (req: IncomingMessage, res: ServerResponse) => {
+  if (!existsSync(bgmPath)) return sendJson(res, 404, { ok: false, error: 'asset/BGM/bgm.mp3 not found' })
+  const { size } = statSync(bgmPath)
+  const range = parseRange(req.headers.range, size)
+  const { start, end } = range ?? { start: 0, end: size - 1 }
+  res.statusCode = range ? 206 : 200
+  res.setHeader('Content-Type', 'audio/mpeg')
+  res.setHeader('Accept-Ranges', 'bytes')
+  res.setHeader('Cache-Control', 'no-cache')
+  res.setHeader('Content-Length', end - start + 1)
+  if (range) res.setHeader('Content-Range', `bytes ${start}-${end}/${size}`)
+  const stream = createReadStream(bgmPath, { start, end })
+  stream.on('error', () => res.destroy())
+  res.on('close', () => stream.destroy())
+  stream.pipe(res)
+}
 
 // The server only persists what the client sends. Defaults and clamping live in
 // src/lib/normalize.ts, which runs on every read, so there is a single source of truth.
@@ -193,6 +223,7 @@ function frontendStatePlugin(): Plugin {
     '/frontend/portrait-transform': handlePortraitTransform,
     '/frontend/orientation': handleOrientation,
     '/frontend/current-session': handleCurrentSession,
+    '/frontend/bgm': handleBgm,
     '/broadcast/latest-comment': handleLatestComment,
   }
 

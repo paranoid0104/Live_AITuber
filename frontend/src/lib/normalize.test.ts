@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  defaultFaceCrossfade, defaultLosslessFrames, defaultMirrorAvatar, defaultSettingsPaneWidth,
+  defaultBgmVolume, defaultFaceCrossfade, defaultLosslessFrames, defaultMirrorAvatar, defaultSettingsPaneWidth,
   defaultSettingsTab, defaultVoiceVolume, maxSettingsPaneWidth,
   minSettingsPaneWidth, settingsTabs, defaultVisemePresets,
 } from '../constants'
@@ -22,7 +22,7 @@ describe('normalizePortraitTransform', () => {
 describe('normalizeFrontendSettings basic fields', () => {
   it('returns exactly the display fields the settings store knows', () => {
     expect(Object.keys(normalizeFrontendSettings({})).sort()).toEqual([
-      'autoIdleSpeech', 'avatarName', 'background', 'cardStyle', 'chroma', 'commentCardLayout', 'faceCrossfade', 'gazeMode', 'gazePointer', 'gazeRoll',
+      'autoIdleSpeech', 'avatarName', 'background', 'bgmVolume', 'cardStyle', 'chroma', 'commentCardLayout', 'faceCrossfade', 'gazeMode', 'gazePointer', 'gazeRoll',
       'liveChatLayout', 'losslessFrames', 'mirrorAvatar', 'speechCardLayout', 'starParticlesEnabled',
       'themeColors', 'voiceVolume',
     ])
@@ -52,6 +52,13 @@ describe('normalizeFrontendSettings display fields', () => {
     expect(normalizeFrontendSettings({}).faceCrossfade).toBe(defaultFaceCrossfade)
     expect(normalizeFrontendSettings({ faceCrossfade: false }).faceCrossfade).toBe(false)
     expect(normalizeFrontendSettings({ faceCrossfade: 'yes' as unknown as boolean }).faceCrossfade).toBe(defaultFaceCrossfade)
+  })
+
+  it('defaults bgmVolume when absent, clamps out-of-range values, and rejects non-numbers', () => {
+    expect(normalizeFrontendSettings({}).bgmVolume).toBe(defaultBgmVolume)
+    expect(normalizeFrontendSettings({ bgmVolume: 0 }).bgmVolume).toBe(0)
+    expect(normalizeFrontendSettings({ bgmVolume: 999 }).bgmVolume).toBe(100)
+    expect(normalizeFrontendSettings({ bgmVolume: 'loud' as unknown as number }).bgmVolume).toBe(defaultBgmVolume)
   })
 
   it('defaults voiceVolume when absent, clamps out-of-range values, and rejects non-numbers (2026-07-26)', () => {

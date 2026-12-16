@@ -36,7 +36,7 @@ import {
   starParticlesFps, speechFps, canvasWidth, canvasHeight, isPortraitCanvas, canvasBroadcastChannelName, portraitProcessSize, defaultTopColor,
   accentPurple, idleOverrideOptions,
   visemeOrder, mouthParamKeys, mouthParamLimits, minSettingsPaneWidth, maxSettingsPaneWidth,
-  defaultThemeColors, defaultChromaSettings,
+  defaultThemeColors, defaultChromaSettings, defaultBgmVolume,
   defaultLiveChatLayout, defaultSpeechCardLayout, defaultCommentCardLayout, themeColorFields, cardColorFields,
   cardLabels, cardStyleOptions, canvasOrientation, followsSceneOrientation, canvasOrientationUrl, type CanvasOrientation,
 } from './constants'
@@ -82,6 +82,7 @@ import {
   drawAiriWaveBackground, fillGingham, drawStarParticles, visibleSpeechText, drawGazePointer,
   drawSpeechCaption, cutePopScale, drawPortraitImage, applySoftWhiteKey, applyServerAlphaMask,
 } from './lib/canvasDraw'
+import { useBgm } from './hooks/useBgm'
 import { useIdleOverride } from './hooks/useIdleOverride'
 import { useDictionary } from './hooks/useDictionary'
 import { useViewers, viewerKey } from './hooks/useViewers'
@@ -334,6 +335,8 @@ function App() {
   const shouldRenderCanvas = isCanvasWindow || !controlOnlyMode
   // 声の大きさ (0-100%)。audioRef.current.volume に反映 (2026-07-26)。
   const [voiceVolume, setVoiceVolume] = useState(() => loadStoredVoiceVolume())
+  const [bgmVolume, setBgmVolume] = useState(defaultBgmVolume)
+  useBgm(bgmVolume, isLocalAudioMuted)
   // playSession は useCallback (deps: publishCanvasSession, requestPortrait) のため、
   // voiceVolume を deps に足すと歌/独り言/実況を含む全発話経路で再生成されてしまう。
   // 他の可変値と同じく ref 経由で最新値を読ませる (webglBodyRef と同じパターン)。
@@ -380,6 +383,7 @@ function App() {
     chroma: defaultChromaSettings,
     faceCrossfade,
     voiceVolume,
+    bgmVolume,
     losslessFrames,
     mirrorAvatar,
     cardStyle,
@@ -576,6 +580,7 @@ function App() {
       },
       faceCrossfade,
       voiceVolume,
+      bgmVolume,
       losslessFrames,
       mirrorAvatar,
       cardStyle,
@@ -635,6 +640,7 @@ function App() {
     themeColors,
     faceCrossfade,
     voiceVolume,
+    bgmVolume,
     losslessFrames,
     mirrorAvatar,
     cardStyle,
@@ -754,6 +760,7 @@ function App() {
       setChromaDefringe(normalized.chroma.defringe)
       setFaceCrossfade(normalized.faceCrossfade)
       setVoiceVolume(normalized.voiceVolume)
+      setBgmVolume(normalized.bgmVolume)
       setLosslessFrames(normalized.losslessFrames)
       setMirrorAvatar(normalized.mirrorAvatar)
       setCardStyle(normalized.cardStyle)
@@ -2233,6 +2240,7 @@ function App() {
     setChromaDefringe(normalized.chroma.defringe)
     setFaceCrossfade(normalized.faceCrossfade)
     setVoiceVolume(normalized.voiceVolume)
+    setBgmVolume(normalized.bgmVolume)
     setLosslessFrames(normalized.losslessFrames)
     setMirrorAvatar(normalized.mirrorAvatar)
     setCardStyle(normalized.cardStyle)
@@ -2711,6 +2719,12 @@ function App() {
             <input type="range" min="0" max="100" step="5" value={voiceVolume}
               onChange={(event) => setVoiceVolume(Number(event.target.value))} />
             <strong>{voiceVolume}%</strong>
+          </label>
+          <label className="fieldRow">
+            <span>BGM の大きさ</span>
+            <input type="range" min="0" max="100" step="1" value={bgmVolume}
+              onChange={(event) => setBgmVolume(Number(event.target.value))} />
+            <strong>{bgmVolume}%</strong>
           </label>
           <audio ref={audioRef} controls muted={isLocalAudioMuted} onEnded={handleAudioEnded} onError={handleAudioError} />
         </div>

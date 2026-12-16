@@ -187,6 +187,7 @@ export const defaultGazeMode: GazeMode = 'pointer'
 export const defaultFaceCrossfade = true
 // 声の大きさ (0-100%、HTMLAudioElement.volume に反映)。既定100% (2026-07-26)。
 export const defaultVoiceVolume = 100
+export const defaultBgmVolume = 10
 // 可逆フレーム(PNG)配信。既定OFF (JPEG): PNGはマスクのエッジ劣化が無い代わりに
 // 転送量が約10倍になるため、実配信でA/Bする前提のトグル (2026-08-02)。
 export const defaultLosslessFrames = false
