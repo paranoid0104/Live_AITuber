@@ -170,7 +170,7 @@ NVIDIA の GPU なら、顔を描くモデルを自分の GPU 用に変換して
 | Image Restoration (設定の「アバター」タブ) | 変換前 | 変換後 |
 |---|---|---|
 | オフ | 約 23fps | 約 41fps |
-| RealESRGAN Face Only | 約 15fps | 約 29fps |
+| RealESRGAN Face Only | 約 15fps | 約 38fps |
 
 `scripts\stop.bat` で止めてから `face-react` フォルダで次を実行し (全部で 5〜6 分かかります)、終わったら起動し直してください。`--image` には自分のキャラクターの画像を指定できます。
 
