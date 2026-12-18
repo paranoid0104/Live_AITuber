@@ -16,15 +16,26 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
+try:
+    import pytest
+except ImportError:  # `python test_reader_reconnect.py` は pytest 無しで動かす
+    pytest = SimpleNamespace(fixture=lambda **_kwargs: lambda func: func)
+
 import youtube_chat_reader as ycr
+
+
+def _no_network(url: str, user_agent: str = "") -> str:
+    raise OSError(f"network is disabled in tests: {url}")
+
+
+@pytest.fixture(autouse=True)
+def _offline(monkeypatch) -> None:
+    monkeypatch.setattr(ycr, "_get_html", _no_network)
 
 
 class _FakeChatData:
     def __init__(self, items: list) -> None:
-        self._items = items
-
-    def sync_items(self):
-        return iter(self._items)
+        self.items = items
 
 
 class _FakeChat:
@@ -62,13 +73,13 @@ class _FakeChat:
             raise self._held
 
 
-def _item(id_: str, message: str) -> SimpleNamespace:
+def _item(id_: str, message: str, timestamp: int = 4102444800000) -> SimpleNamespace:  # 既定は 2100 年 = 起動後
     return SimpleNamespace(
         id=id_,
         message=message,
         author=SimpleNamespace(name="viewer", channelId="UCxxx", imageUrl=""),
         elapsedTime="0:01",
-        timestamp=1234567890,
+        timestamp=timestamp,
     )
 
 
@@ -200,6 +211,35 @@ def test_follows_the_channel_when_the_live_stream_changes(monkeypatch) -> None:
         assert json.loads((out_dir / "status.json").read_text(encoding="utf-8"))["video_id"] == "newVideo001"
 
 
+def _live_chat_page(continuation: str) -> str:
+    views = [{"continuation": {"reloadContinuationData": {"continuation": c}}} for c in ("top", continuation)]
+    header = {"liveChatHeaderRenderer": {"viewSelector": {"sortFilterSubMenuRenderer": {"subMenuItems": views}}}}
+    data = {"contents": {"liveChatRenderer": {"header": header}}}
+    return f'<script nonce="x">window["ytInitialData"] = {json.dumps(data)};</script>'
+
+
+def test_comments_posted_before_connecting_are_read(monkeypatch) -> None:
+    """起動後・接続前のコメントは過去分から拾い、起動前のコメントは拾わない (2026-12-18 の不具合)。"""
+    chat = _FakeChat(batches=[[_item("old", "before the reader started", 1234567890), _item("new", "hello")]])
+    monkeypatch.setattr(ycr, "_get_html", lambda url, _ua: _live_chat_page("all-chat"))
+    monkeypatch.setattr(ycr.pytchat, "create", lambda **kwargs: chat)
+    monkeypatch.setattr(ycr.time, "sleep", _sleep_stub_raising_sigint_on(1, {"n": 0}))
+    with tempfile.TemporaryDirectory() as tmp:
+        assert ycr.run("abcdefghijk", Path(tmp), poll_interval=0.1, quiet=True) == 0
+        lines = (Path(tmp) / "comments_abcdefghijk.jsonl").read_text(encoding="utf-8").splitlines()
+        assert [json.loads(line)["id"] for line in lines] == ["new"]
+    assert chat.continuation == "all-chat"
+
+
+def test_connects_without_past_comments_when_the_page_changed(monkeypatch) -> None:
+    chat = _FakeChat(batches=[])
+    monkeypatch.setattr(ycr, "_get_html", lambda url, _ua: "<html></html>")
+    monkeypatch.setattr(ycr.pytchat, "create", lambda **kwargs: chat)
+    with contextlib.redirect_stderr(io.StringIO()) as err:
+        assert ycr._connect("abcdefghijk") is chat
+    assert not hasattr(chat, "continuation") and "past comments are not available" in err.getvalue()
+
+
 def test_live_page_is_confirmed_with_is_live_now(monkeypatch) -> None:
     """/live の canonical と "isLive":true は配信していない枠にも出る (2026-10-17) ので、watch ページの isLiveNow で確かめる。"""
     live_page = '<link rel="canonical" href="https://www.youtube.com/watch?v=endedVid002">"isLive":true'
@@ -245,10 +285,13 @@ def _run_as_script() -> None:
         test_gives_up_after_max_reconnects,
         test_waits_for_live_when_channel_not_live_yet,
         test_follows_the_channel_when_the_live_stream_changes,
+        test_comments_posted_before_connecting_are_read,
+        test_connects_without_past_comments_when_the_page_changed,
         test_live_page_is_confirmed_with_is_live_now,
         test_stale_search_result_is_not_used,
     ):
         mp = _FakeMonkeypatch()
+        mp.setattr(ycr, "_get_html", _no_network)
         try:
             test_func(mp)
         finally:

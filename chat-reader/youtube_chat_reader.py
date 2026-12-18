@@ -31,6 +31,9 @@ RECONNECT_HEALTHY_SEC = 60.0
 LIVE_WAIT_SEC = 30.0  # 配信開始待ちのポーリング間隔
 # チャンネル URL で起動した時、/live の配信がこの間隔で別の動画に変わっていないか見る (配信の取り直しで video_id が変わる)
 LIVE_RECHECK_SEC = 60.0
+# live_chat ページは "Mozilla/5.0" だけだと ytInitialData の無い別の HTML を返す (2026-12-18 実測)
+CHROME_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+             "Chrome/140.0.0.0 Safari/537.36")
 # latest_comment.json に載せる直近コメントの数 (フロントの 1 秒ポーリングの間に来た分を拾う)
 RECENT_COMMENTS = 20
 
@@ -168,8 +171,8 @@ def extract_video_id(value: str) -> str:
     raise ValueError("YouTube video_id or URL could not be parsed.")
 
 
-def _get_html(url: str) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "ja"})
+def _get_html(url: str, user_agent: str = "Mozilla/5.0") -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": user_agent, "Accept-Language": "ja"})
     with urllib.request.urlopen(req, timeout=15) as resp:
         return resp.read().decode("utf-8", "replace")
 
@@ -223,6 +226,31 @@ def _live_now(channel_id: str) -> str | None:
     except Exception as exc:  # ネットワーク瞬断等。今の接続はそのまま続ける
         print(f"Warning: live check failed: {exc}", file=sys.stderr, flush=True)
         return None
+
+
+def _history_continuation(video_id: str) -> str:
+    """チャットページの「すべてのチャット」の continuation。最初の応答に直近の過去コメント (約 70 件) も入る。"""
+    html = _get_html(f"https://www.youtube.com/live_chat?is_popout=1&v={video_id}", CHROME_UA)
+    match = re.search(r'window\["ytInitialData"\]\s*=\s*(\{.*?\});</script>', html)
+    if not match:
+        raise ValueError("ytInitialData not found in the live_chat page")
+    header = json.loads(match.group(1))["contents"]["liveChatRenderer"]["header"]["liveChatHeaderRenderer"]
+    views = header["viewSelector"]["sortFilterSubMenuRenderer"]["subMenuItems"]  # [トップのチャット, すべてのチャット]
+    return views[-1]["continuation"]["reloadContinuationData"]["continuation"]
+
+
+def _connect(video_id: str) -> Any:
+    """pytchat で接続する。接続より前に届いたコメントも取れるよう、過去分つきの continuation から始める。
+
+    pytchat の既定は接続後のコメントだけを返す (past_sec を増やしても YouTube が過去分を返さない。2026-12-18 実測)。
+    配信開始に気付くまで最大 30 秒ほどかかるので、その間のコメントを全部落としていた。
+    """
+    chat = pytchat.create(video_id=video_id, interruptable=False)  # SIGINT は reader 側の stop() で扱う
+    try:
+        chat.continuation = _history_continuation(video_id)
+    except Exception as exc:  # ページの形が変わっても、接続後のコメントは今まで通り読む
+        print(f"Warning: past comments are not available (new ones still are): {exc!r}", file=sys.stderr, flush=True)
+    return chat
 
 
 def comment_from_item(item: Any) -> ChatComment:
@@ -288,6 +316,7 @@ def append_jsonl(path: Path, payload: dict[str, Any]) -> None:
 
 
 def run(video_or_url: str, output_dir: Path, poll_interval: float, quiet: bool) -> int:
+    started_ms = time.time() * 1000  # これより前に投稿されたコメントは過去分として読み飛ばす
     video_id = extract_video_id(video_or_url)
     # チャンネル URL で起動した時だけ、配信の取り直し (OBS の再起動など) で video_id が変わったら乗り換える。
     # 2026-10-17: 前の配信が YouTube 上でまだ配信中扱いの間に起動して古い video_id を掴み、16:16 に始まった
@@ -319,7 +348,7 @@ def run(video_or_url: str, output_dir: Path, poll_interval: float, quiet: bool) 
     if not quiet:
         print(f"Connecting to YouTube live chat: {video_id}", flush=True)
 
-    chat = pytchat.create(video_id=video_id, interruptable=False)  # SIGINT は reader 側の stop() で扱う
+    chat = _connect(video_id)
     seen_ids: set[str] = set()
     recent: deque[dict[str, Any]] = deque(maxlen=RECENT_COMMENTS)
     reconnects = 0
@@ -329,10 +358,13 @@ def run(video_or_url: str, output_dir: Path, poll_interval: float, quiet: bool) 
     try:
         while running:
             if chat is not None:
-                items = chat.get()
-                for item in items.sync_items():
+                # sync_items() は使わない: 最初のコメントの古さだけ以後の全コメントを遅らせて渡すので、
+                # 過去分から読み始めると新着が何分も遅れる
+                for item in chat.get().items:
                     comment = comment_from_item(item)
                     if comment.id and comment.id in seen_ids:
+                        continue
+                    if 0 < comment.timestamp < started_ms:
                         continue
                     if comment.id:
                         seen_ids.add(comment.id)
@@ -369,7 +401,7 @@ def run(video_or_url: str, output_dir: Path, poll_interval: float, quiet: bool) 
                         log_path = output_dir / f"comments_{video_id}.jsonl"
                         reconnects = 0
                         try:
-                            chat = pytchat.create(video_id=video_id, interruptable=False)
+                            chat = _connect(video_id)
                             connected_at = time.monotonic()
                         except Exception as exc:  # 次の周回の再接続 (新しい video_id) に任せる
                             chat = None
@@ -428,7 +460,7 @@ def run(video_or_url: str, output_dir: Path, poll_interval: float, quiet: bool) 
                     video_id = live_id
                     log_path = output_dir / f"comments_{video_id}.jsonl"
             try:
-                chat = pytchat.create(video_id=video_id, interruptable=False)  # SIGINT は reader 側の stop() で扱う
+                chat = _connect(video_id)
                 connected_at = time.monotonic()
                 create_error = None
             except Exception as exc:
@@ -467,7 +499,7 @@ def main() -> int:
     parser.add_argument("video", help="YouTube video_id or live URL")
     parser.add_argument("--output-dir", default=str(Path(__file__).resolve().parent / "output"),
                         help="Directory for latest_comment.json and JSONL logs (default: output/ next to this script)")
-    parser.add_argument("--poll-interval", type=float, default=1.0, help="Polling interval seconds")
+    parser.add_argument("--poll-interval", type=float, default=2.0, help="Polling interval seconds")
     parser.add_argument("--quiet", action="store_true", help="Do not print comments to stdout")
     args = parser.parse_args()
 
