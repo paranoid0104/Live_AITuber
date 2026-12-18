@@ -45,7 +45,7 @@ import { postCanvasBroadcast } from './lib/broadcast'
 import { frontendStateUrl, requestJson } from './lib/http'
 import { loadCharacter, type CharacterInfo } from './lib/character'
 import {
-  clampNumber, hexToRgb, hexToRgba, formatMs, sampleTopColor, nowTime, nowClockTime, nowDateLabel, timeFromIso, portraitChatFontSize,
+  clampNumber, hexToRgb, hexToRgba, formatMs, nowTime, nowClockTime, nowDateLabel, timeFromIso, portraitChatFontSize,
 } from './lib/format'
 import {
   chatSpeakRequestBody, frameExtension, speechFrameRequest, speechSessionFrameUrl,
@@ -262,7 +262,7 @@ function App() {
   const [backgroundName, setBackgroundName] = useState(initialBackground.name)
   const [backgroundUrl, setBackgroundUrl] = useState(initialBackground.url)
   const [backgroundVersion, setBackgroundVersion] = useState(0)
-  const [backgroundSampleColor, setBackgroundSampleColor] = useState(initialBackground.color || '#ffffff')
+  const [backgroundSampleColor, setBackgroundSampleColor] = useState(initialBackground.color || defaultTopColor)
   const [starParticlesEnabled, setStarParticlesEnabled] = useState(() => loadStoredStarParticlesEnabled())
   const [showStarFps, setShowStarFps] = useState(() => loadStoredShowStarFps())
   const [starFps, setStarFps] = useState(0)
@@ -1050,7 +1050,6 @@ function App() {
     image.onload = () => {
       if (!active) return
       backgroundImageRef.current = image
-      setBackgroundSampleColor(sampleTopColor(image))
       setBackgroundVersion((current) => current + 1)
     }
     image.src = backgroundUrl
@@ -1577,16 +1576,6 @@ function App() {
       body: JSON.stringify({ chroma: recommended }),
     }).catch(() => undefined)
   }, [isCanvasWindow])
-
-  const clearBackground = useCallback(() => {
-    backgroundImageRef.current = null
-    setBackgroundKind('none')
-    setBackgroundName('')
-    setBackgroundUrl('')
-    setBackgroundSampleColor('#ffffff')
-    saveStoredBackground({ kind: 'none', name: '', url: '' })
-    setBackgroundVersion((current) => current + 1)
-  }, [])
 
   useEffect(() => {
     idleStartRef.current = performance.now()
@@ -3374,7 +3363,10 @@ function App() {
           </div>
           <label className="fileButton">
             Select Image
-            <input type="file" accept="image/*" onChange={(event) => loadBackground(event.target.files?.[0])} />
+            <input type="file" accept="image/*" onChange={(event) => {
+              loadBackground(event.target.files?.[0])
+              event.target.value = '' // 消した後に同じ画像をもう一度選べるように
+            }} />
           </label>
           <div className="statusGrid compact">
             <span>Image</span>
@@ -3403,7 +3395,8 @@ function App() {
               フレームレート表示
             </label>
           )}
-          <button type="button" className="iconButton fullWidth" onClick={clearBackground} disabled={backgroundKind === 'none'}>
+          {/* 画像だけを消す。画像の下は標準の Wave なので、色もそのままで Wave に戻る。 */}
+          <button type="button" className="iconButton fullWidth" onClick={useAiriWaveBackground} disabled={backgroundKind !== 'image'}>
             Clear Background
           </button>
         </div>
