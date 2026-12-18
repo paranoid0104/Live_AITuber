@@ -3533,18 +3533,6 @@ function App() {
           </div>
         </div>
 
-        <div className={`panel responseTextPanel${tabHidden('broadcast')}`}>
-          <div className="panelTitle">Response Text</div>
-          <dl>
-            <dt>LM Studio raw</dt>
-            <dd>{session?.llm_raw_reply || session?.llm_reply || '-'}</dd>
-            <dt>TTS text</dt>
-            <dd>{session?.tts_text || '-'}</dd>
-            <dt>Face-react text</dt>
-            <dd>{session?.speech_text || session?.text || '-'}</dd>
-          </dl>
-        </div>
-
         {error && <div className={`errorBox${tabHidden('broadcast')}`}>{error}</div>}
 
         <div className={`panel sceneOverlayPanel${tabHidden('scene')}`}>

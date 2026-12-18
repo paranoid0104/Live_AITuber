@@ -1082,8 +1082,7 @@ input[type='text']:focus,
   font-weight: 700;
 }
 
-.debugPanel dl,
-.responseTextPanel dl {
+.debugPanel dl {
   margin: 0;
   display: grid;
   gap: 8px;
@@ -1219,16 +1218,14 @@ input[type='text']:focus,
   font-size: 13px;
 }
 
-.debugPanel dt,
-.responseTextPanel dt {
+.debugPanel dt {
   color: #66717c;
   font-size: 12px;
   font-weight: 800;
   text-transform: uppercase;
 }
 
-.debugPanel dd,
-.responseTextPanel dd {
+.debugPanel dd {
   margin: 0;
   max-height: 92px;
   overflow: auto;
