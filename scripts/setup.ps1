@@ -45,4 +45,4 @@ if (-not (Test-Path -LiteralPath $envFile)) {
 } else {
     Write-Host ".env already exists; left unchanged."
 }
-Write-Host "Setup finished. Next: install and start Style-Bert-VITS2 (see README), then scripts\start.bat"
+Write-Host "Setup finished. Next: install a voice engine, Style-Bert-VITS2 or Irodori-TTS (see README), then scripts\start.bat"

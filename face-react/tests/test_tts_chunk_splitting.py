@@ -79,6 +79,19 @@ class TestSplitTtsText(unittest.TestCase):
         chunks = c.split_tts_text("あ" * 22 + "、ね")
         self.assertEqual(chunks, ["あ" * 12, "あ" * 10 + "、ね"])
 
+    def test_irodori_keeps_sentences_whole(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        text = "今日はね、すごく天気が良くて、散歩に行きたい気分なんだよね"
+        for engine, whole in (("irodori", True), ("style_bert", False)):
+            spoken = []
+            me = SimpleNamespace(tts_engine=engine, synthesize_tts_chunk=lambda _r, t: spoken.append(t) or b"")
+            me.synthesize_tts_reliable_chunks = lambda *a: c.ChatbotPortraitServer.synthesize_tts_reliable_chunks(me, *a)
+            with mock.patch.object(c, "tts_audio_looks_missing", lambda *_: True):
+                me.synthesize_tts_reliable_chunks(None, text)
+            self.assertEqual(spoken == [text], whole, engine)
+
     def test_split_by_punctuation(self):
         self.assertEqual(
             c.split_tts_text("ねえ、聞いてよ。今日はね、すごく良い天気だったんだよ。"),

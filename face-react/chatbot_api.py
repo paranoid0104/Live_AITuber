@@ -1668,7 +1668,7 @@ class ChatbotPortraitServer:
         self.client_fps: dict | None = None
         self.session_dir = Path(OUTPUTS_DIR) / "speech_sessions"
         self.reset_session_dir()
-        # TTS API のベースURL。既定は Style-Bert-VITS2 /tts ブリッジ (:5003)。
+        # TTS API のベースURL。既定は start.ps1 が起動する Style-Bert-VITS2 か Irodori-TTS の /tts ブリッジ (:5003)。
         self.tts_base_url = os.environ.get("TTS_URL", "http://127.0.0.1:5003").rstrip("/")
         # TTS エンジン種別 (Start-ChatbotAPI.ps1 の -TtsEngine が渡る。表示・判定用)。
         self.tts_engine = os.environ.get("TTS_ENGINE", "style_bert").lower()
@@ -2288,7 +2288,10 @@ class ChatbotPortraitServer:
         # 分割は読み正規化・空白除去を済ませたテキストで行う。空白込みで数えると
         # 実際は 22 文字以内の文が機械分割され、末尾に「〜」等の記号だけのチャンクが出る。
         text_for_split = tts_text_for_split(request.text)
-        chunks = [chunk.replace("。", "") for chunk in split_tts_text(text_for_split)]
+        # Irodori は 1 回ごとに約 0.2 秒の固定費がかかり、長い文をそのまま読める。22 文字で切ると
+        # 長い文が 2〜3 倍遅くなり、抑揚も途切れる。
+        max_chars = 80 if self.tts_engine == "irodori" else 22
+        chunks = [chunk.replace("。", "") for chunk in split_tts_text(text_for_split, max_chars=max_chars)]
         chunks = [chunk for chunk in chunks if has_pronounceable_text(chunk)]
         if not chunks:
             raise RuntimeError("Text is empty after removing emoji, punctuation, and spaces.")
@@ -2314,7 +2317,9 @@ class ChatbotPortraitServer:
 
     def synthesize_tts_reliable_chunks(self, request: ChatSpeakRequest, text: str, depth: int = 0) -> list[bytes]:
         wav_bytes = self.synthesize_tts_chunk(request, text)
-        if depth >= 2 or len(text) <= 10 or not tts_audio_looks_missing(wav_bytes, text):
+        # tts_audio_looks_missing は Style-Bert-VITS2 の話す速さが基準。ゆっくり話す Irodori では
+        # 正しい音声の約 4 割を欠けとみなし、細切れに作り直してしまう。
+        if self.tts_engine == "irodori" or depth >= 2 or len(text) <= 10 or not tts_audio_looks_missing(wav_bytes, text):
             return [wav_bytes]
 
         smaller_chunks = [

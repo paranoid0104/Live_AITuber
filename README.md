@@ -7,7 +7,7 @@
 
 - 正面向きの静止画 1 枚から、表情・口パク・まばたき・呼吸のアニメーションを生成して表示する
 - コメントや話しかけに対して、LLM がキャラクターの人格で返答し、感情を推定して表情と声に反映する
-- Style-Bert-VITS2 の音声合成で読み上げる (声のスタイルは感情ごとに切り替え)
+- Style-Bert-VITS2 (声のスタイルは感情ごとに切り替え) か Irodori-TTS の音声合成で読み上げる
 - YouTube ライブのチャットを読み取って応答する (任意)
 - OBS のブラウザソースにそのまま映せる
 
@@ -17,7 +17,7 @@
 ブラウザ / OBS (:5173, frontend)
   -> face-react (:7861)  顔・口パク・音声
       -> brain (:8765)   人格・返答・感情 -> LLM プロバイダー (外部 API)
-      -> SBV2 ブリッジ (:5003) -> Style-Bert-VITS2 (:5000)
+      -> TTS ブリッジ (:5003) -> Style-Bert-VITS2 (:5000)、または Irodori-TTS
 chat-reader               YouTube のコメントを読む (任意)
 ```
 
@@ -29,7 +29,7 @@ chat-reader               YouTube のコメントを読む (任意)
 - NVIDIA GPU 1 枚 (顔の生成と音声合成に使用)。`scripts/setup.bat` が PyTorch の CUDA 12.8 ビルド (`cu128`) を入れ (`face-react/requirements.txt` には含まれません)、RTX 20 / 30 / 40 / 50 シリーズに対応します。NVIDIA ドライバーを最新にしてください
 - 必要 VRAM: 合計 約 4.5GB (実測: 顔 Face-react 約 2.6GB + 声 Style-Bert-VITS2 約 1.8GB)。8GB 以上の GPU を推奨
 - Python 3.11 (python.org のインストーラー版。`py -3.11` で起動できること)、Node.js 22 以上、Git
-- Style-Bert-VITS2 (別途インストール。後述)
+- Style-Bert-VITS2 か Irodori-TTS のどちらか (別途インストール。後述)
 - いずれか 1 つ以上の LLM プロバイダーの API キー
 
 ## インストール
@@ -85,6 +85,36 @@ Style-Bert-VITS2 は Python **3.10** が必要です (このリポジトリの 3
 `character.yaml` の `voice.model` は、Style-Bert-VITS2 の `model_assets` 以下にあるフォルダ名と**完全に一致**させてください。別のモデルを使うときもそのフォルダ名を書きます。
 
 GPU が 1 枚のときは `start.bat -Gpu 0` (既定) のままで構いません。Style-Bert-VITS2 は自分で使う GPU を選びます。
+
+### Irodori-TTS を使う (任意)
+
+[Irodori-TTS](https://github.com/Aratako/Irodori-TTS) (MIT) は、文章の説明や参照音声から声を作れる日本語の音声合成です。Style-Bert-VITS2 の代わりに使えます (両方を入れて切り替えることもできます)。[uv](https://docs.astral.sh/uv/) が必要です (`winget install astral-sh.uv`)。
+
+```bat
+git clone https://github.com/Aratako/Irodori-TTS.git D:\Irodori-TTS
+git -C D:\Irodori-TTS checkout f01c08c
+scripts\setup-irodori.bat D:\Irodori-TTS
+```
+
+2 行目は動作を確認した版に合わせるためです。`setup-irodori.bat` は、専用の `.venv` の作成 (すでにあればそのまま使います)、モデル (約 4GB) の取得、試しの合成をして、`.env` に `IRODORI_TTS_PATH` と `TTS_ENGINE=irodori` を書き込みます。次の `start.bat` から Irodori-TTS の声になります。
+
+- **切り替え**: `.env` の `TTS_ENGINE` を `style_bert` か `irodori` にします。1 回だけ変えるなら `scripts\start.bat -Tts irodori` のように付けます
+- **声の決め方**: `character.yaml` の `voice` の中に `irodori` を足します (どれも省略できます。`voice.model` は消さずに残してください)
+
+  ```yaml
+  voice:
+    model: jvnv-F1-jp
+    irodori:
+      caption: 落ち着いた、少し低めの若い女性の声。   # 声の説明
+      seed: 0              # 同じ説明のまま別の声にしたいときに変える
+      # ref_wav: voice.wav   # この人の声に似せる (複数なら [a.wav, b.wav])。合計 30 秒くらいがおすすめ
+      # checkpoint: my_voice.safetensors   # 自分で学習した重み (または Hugging Face のリポジトリ名)
+  ```
+
+  `caption` だけのときは、起動時に見本の音声を 1 本作り (`face-react\outputs\irodori_voice.wav`。聞いて確かめられます)、いつもその声で話します。何も書かなければ「明るく親しみやすい若い女性の声。」になります。`ref_wav` と `checkpoint` のパスは `character.yaml` からの相対パスです
+- **使う GPU**: 顔と同じ GPU を使います (実測: Irodori-TTS は約 2.8GB、顔と合わせて約 5.5GB)。GPU が 2 枚あるなら、`.env` に `IRODORI_GPU=1` と書くと声だけ別の GPU にできます (番号の付け方は `-Gpu` と同じ)
+- **Style-Bert-VITS2 との違い**: 1 文の合成は RTX 3060 で 0.3〜0.5 秒と、Style-Bert-VITS2 の 2〜3 倍かかります。`style_map` の感情ごとの声の切り替えは効きません。作った音声には、AI の音声だと分かる電子透かし (聞こえません) が入ります
+- 本人の同意なしに、実在の人の声を `ref_wav` に使わないでください (モデルの配布元が禁止しています)
 
 ## キャラクターの作り方
 
@@ -216,9 +246,12 @@ scripts\start.bat -Video 動画ID
 
 rem 別のキャラ / 別の GPU を使う
 scripts\start.bat -Character characters\mychar\character.yaml -Gpu 1
+
+rem 今回だけ Irodori-TTS の声で話す (.env の TTS_ENGINE より優先)
+scripts\start.bat -Tts irodori
 ```
 
-`start.bat` は Style-Bert-VITS2 (まだ動いていなければ)、brain、SBV2 ブリッジ、face-react、chat-reader (`YOUTUBE_CHANNEL` か `-Video` があるときのみ)、frontend の順に起動し、それぞれが応答するまで最大 120 秒待ちます。失敗するとログの場所を表示して、起動済みのものを止めます。ログと PID は `logs/` に出ます。
+`start.bat` は Style-Bert-VITS2 (使うとき。まだ動いていなければ)、brain、TTS ブリッジ、face-react、chat-reader (`YOUTUBE_CHANNEL` か `-Video` があるときのみ)、frontend の順に起動し、それぞれが応答するまで最大 120 秒待ちます。失敗するとログの場所を表示して、起動済みのものを止めます。ログと PID は `logs/` に出ます。
 
 コメントを読むには `.env` に `YOUTUBE_API_KEY` (YouTube Data API v3) が必要です。キーは Google Cloud Console でプロジェクトを作り、「API とサービス」で YouTube Data API v3 を有効にして、「認証情報」から API キーを作成します。
 
@@ -286,4 +319,5 @@ API キーは `.env` だけに書き、Git にコミットしたりチャット�
 - このリポジトリは **Apache License 2.0** です (`LICENSE`)。`face-react/` は AdvancedLivePortrait-WebUI (Apache-2.0) を元にした改変物で、元の著作権表示は `face-react/NOTICE` に残しています
 - **Style-Bert-VITS2 は AGPL-3.0** です。このリポジトリには含まれず、利用者が別途インストールします。そのライセンスと、使用する音声モデルのライセンスに従ってください
 - **InsightFace 系の重みは非商用のみ**です。LivePortrait が使う顔検出などの重みに含まれており、商用での利用には別途許諾が必要です。重みは初回起動時に取得されるもので、このリポジトリには含まれません
+- **Irodori-TTS は MIT** です (コードとモデル)。このリポジトリには含まれず、利用者が別途インストールします。モデルの配布ページにある倫理上の制限 (無断で人の声をまねない、など) にも従ってください
 - LivePortrait (MIT) など、その他の依存ソフトウェアのライセンスは `face-react/NOTICE` を参照してください

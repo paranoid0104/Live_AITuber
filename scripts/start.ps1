@@ -1,10 +1,12 @@
-# Start Style-Bert-VITS2 (unless already running) -> brain -> SBV2 bridge -> face-react -> chat-reader (optional) -> frontend.
-# Usage: scripts\start.ps1 [-Character <character.yaml>] [-Video <id or url>] [-Gpu 0] [-WaitSec 120]
+# Start Style-Bert-VITS2 (unless already running) -> brain -> TTS bridge (SBV2 or Irodori-TTS) -> face-react -> chat-reader (optional) -> frontend.
+# Usage: scripts\start.ps1 [-Character <character.yaml>] [-Video <id or url>] [-Gpu 0] [-Tts style_bert|irodori] [-WaitSec 120]
+# Without -Tts, TTS_ENGINE in .env is used (default: style_bert).
 # Without -Video, YOUTUBE_CHANNEL in .env (if set) is used for the live chat.
 param(
     [string]$Character = '',
     [string]$Video = '',
     [int]$Gpu = 0,
+    [string]$Tts = '',
     [int]$WaitSec = 120
 )
 $ErrorActionPreference = 'Stop'
@@ -91,7 +93,7 @@ foreach ($line in Get-Content -LiteralPath $envFile -Encoding UTF8) {
         if ($v) { $envVars[$Matches[1]] = $v }
     }
 }
-$providerKeys = @('OPENROUTER_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'XAI_API_KEY', 'SAKURA_AI_API_KEY')
+$providerKeys = @('OPENROUTER_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'XAI_API_KEY', 'SAKURA_AI_API_KEY', 'LMSTUDIO_API_KEY')
 if (-not ($providerKeys | Where-Object { $envVars.ContainsKey($_) })) {
     Fail ".env has no provider API key. Set one of: $($providerKeys -join ', ')"
 }
@@ -101,9 +103,23 @@ $Character = (Resolve-Path -LiteralPath $Character).Path
 foreach ($port in 8765, 7861, 5003, 5173) {
     if (Test-Port $port) { Fail "port $port is already in use. Stop the other process (or run scripts\stop.bat)." }
 }
+if (-not $Tts) { $Tts = $envVars['TTS_ENGINE'] }
+if (-not $Tts) { $Tts = 'style_bert' }
+$Tts = $Tts.ToLowerInvariant()
+if ($Tts -notin 'style_bert', 'irodori') { Fail "unknown voice engine: $Tts (use style_bert or irodori for -Tts / TTS_ENGINE)" }
+$irodoriPy = ''
+if ($Tts -eq 'irodori') {
+    $irodoriDir = $envVars['IRODORI_TTS_PATH']
+    if (-not $irodoriDir) { Fail "IRODORI_TTS_PATH is not set in .env. Run scripts\setup-irodori.bat (see README)." }
+    if (-not [System.IO.Path]::IsPathRooted($irodoriDir)) { $irodoriDir = Join-Path $root $irodoriDir }
+    $irodoriPy = Join-Path $irodoriDir '.venv\Scripts\python.exe'
+    if (-not (Test-Path -LiteralPath $irodoriPy)) { Fail "Irodori-TTS venv not found: $irodoriPy. Run scripts\setup-irodori.bat $irodoriDir" }
+    $irodoriGpu = $envVars['IRODORI_GPU']
+    if (-not $irodoriGpu) { $irodoriGpu = "$Gpu" }
+}
 # Style-Bert-VITS2: reuse one already answering on 5000, otherwise start it from STYLE_BERT_VITS2_PATH (.env).
 $sbv2Py = ''
-if (-not (Test-Port 5000)) {
+if ($Tts -eq 'style_bert' -and -not (Test-Port 5000)) {
     $sbv2Dir = $envVars['STYLE_BERT_VITS2_PATH']
     if (-not $sbv2Dir) { Fail "Style-Bert-VITS2 is not answering on 127.0.0.1:5000 and STYLE_BERT_VITS2_PATH is not set in .env. Run scripts\setup-sbv2.bat (see README)." }
     if (-not [System.IO.Path]::IsPathRooted($sbv2Dir)) { $sbv2Dir = Join-Path $root $sbv2Dir }
@@ -129,6 +145,7 @@ $env:PYTHONUNBUFFERED = '1'
 $env:STYLE_BERT_MODEL_NAME = [string]$voiceInfo[0]
 $env:STYLE_BERT_SPEAKER_ID = [string]$voiceInfo[1]
 $env:STYLE_BERT_VITS2_URL = 'http://127.0.0.1:5000'
+$env:TTS_ENGINE = $Tts
 $env:BRAIN_URL = 'http://127.0.0.1:8765'
 $env:BRAIN_EMOTION_URL = 'http://127.0.0.1:8765/api/emotion'
 
@@ -143,8 +160,17 @@ Start-Part 'brain' $brainPy ("-m brain --character " + (Q $Character) + " --port
     { Test-Http 'http://127.0.0.1:8765/api/health' }
 
 $faceDir = Join-Path $root 'face-react'
-Start-Part 'tts-bridge' $facePy (Q (Join-Path $faceDir 'style_bert_vits2_bridge.py')) $faceDir `
-    { Test-Port 5003 }
+if ($irodoriPy) {
+    # Only this child is pinned to the voice GPU.
+    $visible = $env:CUDA_VISIBLE_DEVICES
+    $env:CUDA_VISIBLE_DEVICES = $irodoriGpu
+    Start-Part 'tts-bridge' $irodoriPy ((Q (Join-Path $faceDir 'irodori_tts_bridge.py')) + " --character " + (Q $Character) + " --irodori " + (Q $irodoriDir.TrimEnd('\'))) $faceDir `
+        { Test-Http 'http://127.0.0.1:5003/health' } ([Math]::Max($WaitSec, 300))
+    $env:CUDA_VISIBLE_DEVICES = $visible
+} else {
+    Start-Part 'tts-bridge' $facePy (Q (Join-Path $faceDir 'style_bert_vits2_bridge.py')) $faceDir `
+        { Test-Port 5003 }
+}
 
 Start-Part 'face-react' $facePy ("chatbot_api.py --character " + (Q $Character) + " --port 7861 --gpu_index $Gpu --use_tensorrt_hybrid") $faceDir `
     { Test-Http 'http://127.0.0.1:7861/health' }
