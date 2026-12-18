@@ -2,7 +2,6 @@
 import json
 import re
 import threading
-from collections import deque
 from dataclasses import replace
 from typing import Callable, Mapping
 
@@ -14,6 +13,10 @@ from brain.emotion_engine import EmotionEngine, summarize
 from brain.llm import PROVIDERS, LLMClient, LLMError, LLMResult, available_providers, make_client
 from brain.prompt import RESPONSE_SCHEMA, Turn, build_idle_messages, build_messages
 
+# Dropping the oldest turn on every reply would change the start of the history each time and defeat the
+# provider's prompt cache, so it grows to MAX and is then cut to KEEP in one go.
+HISTORY_MAX = 20
+HISTORY_KEEP = 10
 _POLARITIES = {"positive", "neutral", "negative", "aggressive"}
 
 
@@ -54,7 +57,7 @@ def create_app(
 ) -> FastAPI:
     app = FastAPI()
     engine = EmotionEngine()
-    history: deque[Turn] = deque(maxlen=10)
+    history: list[Turn] = []
     state = {"client": client_factory(provider, env, None), "character": character}
     # ponytail: short state lock only; the LLM call runs outside it, so two concurrent
     # chats may read the same history snapshot (fine for one stream; serialize chats if needed).
@@ -126,6 +129,8 @@ def create_app(
         with lock:
             text, out = apply(client, result)
             history.append(Turn(speaker, user, text))
+            if len(history) > HISTORY_MAX:
+                del history[:-HISTORY_KEEP]
         return out
 
     def backend_info() -> dict:

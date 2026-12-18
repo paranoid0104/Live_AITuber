@@ -38,7 +38,7 @@ def test_name_and_persona_in_system(char):
     msgs = build_messages(char, _emo(), [], "視聴者A", "こんにちは")
     assert msgs[0]["role"] == "system" and "ユイ" in msgs[0]["content"] and char.persona_text in msgs[0]["content"]
     _assert_filled(msgs[0]["content"], char.persona_text)
-    assert msgs[-1] == {"role": "user", "content": "視聴者A: こんにちは"}
+    assert msgs[-1]["role"] == "user" and msgs[-1]["content"].endswith("\n\n視聴者A: こんにちは")
 
 
 def test_persona_with_braces_does_not_break(char_with_braces):
@@ -52,6 +52,17 @@ def test_history_order(char):
     msgs = build_messages(char, _emo(), h, "C", "3")
     assert [m["role"] for m in msgs] == ["system", "user", "assistant", "user", "assistant", "user"]
     assert msgs[1]["content"] == "A: 1" and msgs[2]["content"] == "r1"
+
+
+def test_only_the_last_message_changes_with_the_state(char):
+    joy = {"primary_emotion": "joy", "intensity": 0.5, "mode": "normal", "mode_description": "d1"}
+    sad = {"primary_emotion": "sadness", "intensity": 0.31, "mode": "low", "mode_description": "d2"}
+    h = [Turn("A", "1", "r1"), Turn("B", "2", "r2")]
+    before, after = build_messages(char, joy, h[:1], "B", "2"), build_messages(char, sad, h, "C", "3")
+    # everything sent before, except its last message, starts the next request unchanged
+    assert after[:len(before) - 1] == before[:-1]
+    for word in ("sadness", "0.31", "low", "d2"):
+        assert word in after[-1]["content"]
 
 
 def test_idle_messages(char):

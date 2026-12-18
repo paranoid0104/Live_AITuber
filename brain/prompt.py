@@ -40,36 +40,36 @@ class Turn:
     assistant: str
 
 
-def _system(character: Character, emotion: dict) -> str:
+def _system(character: Character) -> str:
+    """Identical on every turn: providers cache the prompt only up to the first byte that changed."""
     text = (_DIR / "system.md").read_text(encoding="utf-8")
     text = text.replace("{json_format}", (_DIR / "json_format.md").read_text(encoding="utf-8"))
     for key, val in (
         ("{name}", character.name),
         ("{reading}", character.reading),
         ("{first_person}", character.first_person),
-        ("{emotion_primary}", emotion["primary_emotion"]),
-        ("{emotion_intensity}", f"{emotion['intensity']:.2f}"),
-        ("{mode}", emotion["mode"]),
-        ("{mode_description}", emotion["mode_description"]),
     ):
         text = text.replace(key, str(val))
     # persona last: its content is never re-expanded
     return text.replace("{persona}", character.persona_text)
 
 
-def _base(character: Character, emotion: dict, history: Sequence[Turn]) -> list[dict]:
-    msgs = [{"role": "system", "content": _system(character, emotion)}]
+def _messages(character: Character, emotion: dict, history: Sequence[Turn], last: str) -> list[dict]:
+    msgs = [{"role": "system", "content": _system(character)}]
     for t in history:
         msgs.append({"role": "user", "content": f"{t.speaker}: {t.user}"})
         msgs.append({"role": "assistant", "content": t.assistant})
-    return msgs
+    # The state changes every turn, so it goes into the last message, after everything cacheable.
+    state = (f"[今の状態] 感情: {emotion['primary_emotion']} (強さ {emotion['intensity']:.2f}) / "
+             f"モード: {emotion['mode']} ({emotion['mode_description']})")
+    return [*msgs, {"role": "user", "content": f"{state}\n\n{last}"}]
 
 
 def build_messages(character: Character, emotion: dict, history: Sequence[Turn],
                    speaker: str, message: str) -> list[dict]:
-    return [*_base(character, emotion, history), {"role": "user", "content": f"{speaker}: {message}"}]
+    return _messages(character, emotion, history, f"{speaker}: {message}")
 
 
 def build_idle_messages(character: Character, emotion: dict, history: Sequence[Turn]) -> list[dict]:
     idle = f"コメントが来ていない。{character.name}として、persona の話題から 1 つ選んで短い独り言を 1〜2 文で言う"
-    return [*_base(character, emotion, history), {"role": "user", "content": idle}]
+    return _messages(character, emotion, history, idle)

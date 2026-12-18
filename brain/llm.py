@@ -80,8 +80,10 @@ def available_providers(env: Mapping[str, str]) -> list[str]:
     return [n for n, s in PROVIDERS.items() if env.get(s.key_env)]
 
 
-def _usage(prompt: int, completion: int) -> dict:
-    return {"prompt_tokens": prompt, "completion_tokens": completion, "total_tokens": prompt + completion}
+def _usage(prompt: int, completion: int, cached: int = 0) -> dict:
+    """prompt includes the cached tokens."""
+    return {"prompt_tokens": prompt, "cached_tokens": cached, "completion_tokens": completion,
+            "total_tokens": prompt + completion}
 
 
 class LLMClient:
@@ -118,10 +120,15 @@ class LLMClient:
         self._ensure_model()
         try:
             if self.spec.kind == "anthropic":
-                return self._chat_anthropic(messages)
-            return self._chat_openai(messages, schema)
+                result = self._chat_anthropic(messages)
+            else:
+                result = self._chat_openai(messages, schema)
         except Exception as e:
             raise self._error("リクエスト", e) from e
+        u = result.usage
+        print(f"[llm] {self.provider} {self.model} prompt={u['prompt_tokens']} cached={u['cached_tokens']} "
+              f"completion={u['completion_tokens']}", flush=True)
+        return result
 
     def _chat_openai(self, messages: list[dict], schema: dict) -> LLMResult:
         s = self.spec
@@ -148,15 +155,23 @@ class LLMClient:
             response = self._client.chat.completions.create(**params)
         text = (response.choices[0].message.content or "").strip()
         u = response.usage
-        usage = _usage(u.prompt_tokens, u.completion_tokens) if u else _usage(0, 0)
+        cached = getattr(getattr(u, "prompt_tokens_details", None), "cached_tokens", None) or 0
+        usage = _usage(u.prompt_tokens, u.completion_tokens, cached) if u else _usage(0, 0)
         return LLMResult(text=text, parsed=parse_json_loose(text), model=self.model, usage=usage)
 
     def _chat_anthropic(self, messages: list[dict]) -> LLMResult:
         system = "\n\n".join(m.get("content") or "" for m in messages if m.get("role") == "system")
         messages = [m for m in messages if m.get("role") != "system"]
+        # Claude caches only what is marked: the system prompt, and the history up to the last message
+        # (which is new every time). Prompts below the model's minimum are sent as usual, at no extra cost.
+        def marked(text: str) -> list[dict]:
+            return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
+
+        if len(messages) > 1:
+            messages[-2] = {**messages[-2], "content": marked(messages[-2]["content"])}
         params = {"model": self.model, "max_tokens": self.spec.max_tokens, "messages": messages}
         if system:
-            params["system"] = system
+            params["system"] = marked(system)
         if self.spec.supports_temperature:
             params["temperature"] = TEMPERATURE
         r = self._client.messages.create(**params)
@@ -165,7 +180,9 @@ class LLMClient:
         else:
             text = "".join(b.text for b in r.content if getattr(b, "type", "") == "text").strip()
         u = getattr(r, "usage", None)
-        usage = _usage(getattr(u, "input_tokens", 0) or 0, getattr(u, "output_tokens", 0) or 0)
+        read, written = (getattr(u, k, 0) or 0 for k in ("cache_read_input_tokens", "cache_creation_input_tokens"))
+        # input_tokens is only the uncached rest
+        usage = _usage((getattr(u, "input_tokens", 0) or 0) + read + written, getattr(u, "output_tokens", 0) or 0, read)
         return LLMResult(text=text, parsed=parse_json_loose(text), model=getattr(r, "model", "") or self.model, usage=usage)
 
 

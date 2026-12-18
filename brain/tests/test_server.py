@@ -121,10 +121,12 @@ def test_llm_models_ok(client_ok):
     assert client_ok.get("/api/llm_models", params={"backend": "openrouter"}).json()["models"] == ["m1"]
 
 
-def test_history_capped_at_10(client_ok, log):
-    for i in range(12):
+def test_history_is_cut_in_one_go(client_ok, log):
+    for i in range(25):
         client_ok.post("/api/chat", json={"message": str(i)})
-    assert sum(m["role"] == "assistant" for m in log[-1]) == 10
+    # 20 turns at most, then back to the latest 10: the start of the history rarely changes
+    assert [sum(m["role"] == "assistant" for m in msgs) for msgs in log] == [*range(21), 10, 11, 12, 13]
+    assert log[21][1]["content"] == "視聴者: 11"
 
 
 def test_idle_adds_history(client_ok, log):

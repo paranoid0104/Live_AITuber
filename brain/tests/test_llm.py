@@ -28,6 +28,7 @@ class _Handle:
         self.calls: list[dict] = []
         self.init: dict = {}
         self.models = ["m1", "m2"]
+        self.cached = None
 
     def reject(self, fmt):
         self.rejected.add(fmt)
@@ -55,7 +56,8 @@ def fake_openai(monkeypatch):
             if fmt in h.rejected:
                 raise _bad_request(fmt)
             return NS(choices=[NS(message=NS(content=h.content), finish_reason="stop")],
-                      usage=NS(prompt_tokens=1, completion_tokens=2, total_tokens=3))
+                      usage=NS(prompt_tokens=1, completion_tokens=2, total_tokens=3,
+                               prompt_tokens_details=NS(cached_tokens=h.cached)))
 
     monkeypatch.setattr(llm, "OpenAI", FakeOpenAI)
     return h
@@ -108,7 +110,7 @@ def test_chat_json_falls_back_when_schema_rejected(fake_openai):
     fake_openai.reject("json_schema")
     r = make_client("openai", {"OPENAI_API_KEY": "x"}).chat_json([{"role": "user", "content": "hi"}], schema={})
     assert r.parsed == {"response": "ok"} and fake_openai.calls[-1]["response_format"] == {"type": "json_object"}
-    assert r.usage == {"prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3}
+    assert r.usage == {"prompt_tokens": 1, "cached_tokens": 0, "completion_tokens": 2, "total_tokens": 3}
 
 
 def test_falls_through_to_plain_mode(fake_openai):
@@ -149,7 +151,7 @@ def test_list_models(fake_openai):
 
 @pytest.fixture
 def fake_anthropic(monkeypatch):
-    h = NS(calls=[], error=None)
+    h = NS(calls=[], error=None, usage=NS(input_tokens=4, output_tokens=5))
 
     class FakeAnthropic:
         def __init__(self, **kw):
@@ -161,17 +163,39 @@ def fake_anthropic(monkeypatch):
             if h.error:
                 raise h.error
             return NS(content=[NS(type="text", text='{"response": "hi"}')], stop_reason="end_turn",
-                      model="claude-haiku-4-5", usage=NS(input_tokens=4, output_tokens=5))
+                      model="claude-haiku-4-5", usage=h.usage)
 
     monkeypatch.setattr(llm, "Anthropic", FakeAnthropic)
     return h
+
+
+def _marked(text):
+    return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
+
+
+def test_anthropic_marks_history_but_not_the_new_message(fake_anthropic, monkeypatch):
+    monkeypatch.setattr(fake_anthropic, "usage", NS(input_tokens=4, output_tokens=5, cache_read_input_tokens=90,
+                                                    cache_creation_input_tokens=6), raising=False)
+    msgs = [{"role": "system", "content": "S"}, {"role": "user", "content": "a"},
+            {"role": "assistant", "content": "b"}, {"role": "user", "content": "c"}]
+    r = make_client("anthropic", {"ANTHROPIC_API_KEY": "x"}).chat_json(msgs, schema={})
+    assert fake_anthropic.calls[0]["messages"] == [
+        {"role": "user", "content": "a"}, {"role": "assistant", "content": _marked("b")}, {"role": "user", "content": "c"}]
+    assert msgs[2]["content"] == "b"  # the caller's list is untouched
+    assert r.usage == {"prompt_tokens": 100, "cached_tokens": 90, "completion_tokens": 5, "total_tokens": 105}
+
+
+def test_openai_cached_tokens(fake_openai, capsys):
+    fake_openai.cached = 1024
+    r = make_client("openai", {"OPENAI_API_KEY": "x"}).chat_json([], schema={})
+    assert r.usage["cached_tokens"] == 1024 and "cached=1024" in capsys.readouterr().out
 
 
 def test_anthropic_splits_system(fake_anthropic):
     c = make_client("anthropic", {"ANTHROPIC_API_KEY": "x"})
     r = c.chat_json([{"role": "system", "content": "S"}, {"role": "user", "content": "u"}], schema={})
     p = fake_anthropic.calls[0]
-    assert p["system"] == "S" and p["messages"] == [{"role": "user", "content": "u"}]
+    assert p["system"] == _marked("S") and p["messages"] == [{"role": "user", "content": "u"}]
     assert p["max_tokens"] == 300 and p["temperature"] == 0.8 and "top_p" not in p
     assert r.parsed == {"response": "hi"} and r.usage["total_tokens"] == 9
     assert c.list_models() == ["claude-x"]
@@ -202,4 +226,4 @@ def test_anthropic_joins_all_system_messages(fake_anthropic):
     msgs = [{"role": "system", "content": "A"}, {"role": "user", "content": "u"}, {"role": "system", "content": "B"}]
     make_client("anthropic", {"ANTHROPIC_API_KEY": "x"}).chat_json(msgs, schema={})
     p = fake_anthropic.calls[0]
-    assert p["system"] == "A\n\nB" and p["messages"] == [{"role": "user", "content": "u"}]
+    assert p["system"] == _marked("A\n\nB") and p["messages"] == [{"role": "user", "content": "u"}]
