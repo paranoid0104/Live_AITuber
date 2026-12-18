@@ -41,6 +41,7 @@ import {
   cardLabels, cardStyleOptions, canvasOrientation, followsSceneOrientation, canvasOrientationUrl, type CanvasOrientation,
 } from './constants'
 
+import { backgroundImageUrl } from './lib/backgroundImage'
 import { postCanvasBroadcast } from './lib/broadcast'
 import { frontendStateUrl, requestJson } from './lib/http'
 import { loadCharacter, type CharacterInfo } from './lib/character'
@@ -1520,17 +1521,17 @@ function App() {
     return () => canvas.removeEventListener('wheel', onWheel)
   }, [shouldRenderCanvas, isCanvasWindow, setPortraitScale])
 
-  const loadBackground = useCallback((file: File | undefined) => {
+  const loadBackground = useCallback(async (file: File | undefined) => {
     if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => {
-      const nextBackground = { kind: 'image' as BackgroundKind, name: file.name, url: String(reader.result ?? '') }
-      setBackgroundKind(nextBackground.kind)
-      setBackgroundName(nextBackground.name)
-      setBackgroundUrl(nextBackground.url)
-      saveStoredBackground(nextBackground)
+    try {
+      const url = await backgroundImageUrl(file)
+      setBackgroundKind('image')
+      setBackgroundName(file.name)
+      setBackgroundUrl(url)
+      saveStoredBackground({ kind: 'image', name: file.name, url })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
     }
-    reader.readAsDataURL(file)
   }, [])
 
 
@@ -3396,7 +3397,7 @@ function App() {
           <label className="fileButton">
             Select Image
             <input type="file" accept="image/*" onChange={(event) => {
-              loadBackground(event.target.files?.[0])
+              void loadBackground(event.target.files?.[0])
               event.target.value = '' // 消した後に同じ画像をもう一度選べるように
             }} />
           </label>

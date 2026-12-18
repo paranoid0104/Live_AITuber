@@ -46,6 +46,13 @@ describe('storage.ts (with a stubbed window.localStorage)', () => {
     it('falls back to airi-wave when nothing is stored', () => {
       expect(loadStoredBackground()).toEqual({ kind: 'airi-wave', name: 'Wave', url: '', color: defaultTopColor })
     })
+
+    it('does not throw when the browser storage is full, and drops the old background', () => {
+      saveStoredBackground({ kind: 'image', name: 'old.png', url: 'data:old' })
+      window.localStorage.setItem = () => { throw new Error('QuotaExceededError') }
+      expect(() => saveStoredBackground({ kind: 'image', name: 'big.png', url: 'data:big' })).not.toThrow()
+      expect(loadStoredBackground().kind).toBe('airi-wave')
+    })
   })
 
   describe('voiceVolume persistence (2026-07-26)', () => {

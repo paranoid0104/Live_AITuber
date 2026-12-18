@@ -50,7 +50,12 @@ export function saveStoredBackground(background: CanvasBackground) {
     window.localStorage.removeItem(backgroundStorageKey)
     return
   }
-  window.localStorage.setItem(backgroundStorageKey, JSON.stringify(background))
+  try {
+    window.localStorage.setItem(backgroundStorageKey, JSON.stringify(background))
+  } catch {
+    // 容量超過。例外のままだと画面全体が消える。正本はサーバの設定なので、古い背景だけ残さず消す。
+    window.localStorage.removeItem(backgroundStorageKey)
+  }
 }
 
 export function loadStoredThemeColors() {
