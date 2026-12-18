@@ -196,7 +196,7 @@ def test_anthropic_splits_system(fake_anthropic):
     r = c.chat_json([{"role": "system", "content": "S"}, {"role": "user", "content": "u"}], schema={})
     p = fake_anthropic.calls[0]
     assert p["system"] == _marked("S") and p["messages"] == [{"role": "user", "content": "u"}]
-    assert p["max_tokens"] == 300 and p["temperature"] == 0.8 and "top_p" not in p
+    assert p["max_tokens"] == 300 and "temperature" not in p and "top_p" not in p
     assert r.parsed == {"response": "hi"} and r.usage["total_tokens"] == 9
     assert c.list_models() == ["claude-x"]
 

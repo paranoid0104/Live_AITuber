@@ -172,8 +172,7 @@ class LLMClient:
         params = {"model": self.model, "max_tokens": self.spec.max_tokens, "messages": messages}
         if system:
             params["system"] = marked(system)
-        if self.spec.supports_temperature:
-            params["temperature"] = TEMPERATURE
+        # No temperature: the API has rejected it since version 2026-10-21 (anthropic SDK 2.x).
         r = self._client.messages.create(**params)
         if getattr(r, "stop_reason", None) == "refusal":
             text = ""

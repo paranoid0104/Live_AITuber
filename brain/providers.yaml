@@ -22,7 +22,7 @@ anthropic:
   key_env: ANTHROPIC_API_KEY
   model: claude-haiku-4-5
   supports_json_schema: false
-  supports_temperature: true
+  supports_temperature: false
   supports_penalties: false
 xai:
   kind: openai
