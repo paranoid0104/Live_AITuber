@@ -4,7 +4,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { VisemeParams } from '../types'
 
-export function useVisemePreview(params: VisemeParams | null) {
+// source: 話す時の顔画像のパス。変わったら同じ値でも描き直す。
+export function useVisemePreview(params: VisemeParams | null, source = '') {
   const [visemePreviewUrl, setVisemePreviewUrl] = useState('')
   const [visemePreviewError, setVisemePreviewError] = useState('')
   const urlRef = useRef('')
@@ -36,7 +37,7 @@ export function useVisemePreview(params: VisemeParams | null) {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [body])
+  }, [body, source])
 
   useEffect(() => () => {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current)

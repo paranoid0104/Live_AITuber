@@ -290,6 +290,7 @@ function App() {
   const [imageRestorationEnabled, setImageRestorationEnabled] = useState(false)
   const [imageRestorationMode, setImageRestorationMode] = useState<ImageRestorationMode>('off')
   const [imageRestorationSaving, setImageRestorationSaving] = useState(false)
+  const [lipImageSaving, setLipImageSaving] = useState(false)
   const [cropFactorDraft, setCropFactorDraft] = useState(2.5)
   const [cropFactorSaving, setCropFactorSaving] = useState(false)
   const [chromaColor, setChromaColor] = useState(initialChroma.color)
@@ -304,6 +305,7 @@ function App() {
   // パネルが隠れている間は GPU を使わない (params=null でフックが休む)。
   const { visemePreviewUrl, visemePreviewError } = useVisemePreview(
     settingsOpen && activeSettingsTab === 'avatar' ? visemeDrafts[previewViseme] : null,
+    health?.lip_avatar_path,
   )
   const {
     dictionaryEntries, dictionaryDraftEntries, dictionaryPath, dictionaryStatus, dictionarySaving, dictionaryLoaded,
@@ -873,6 +875,22 @@ function App() {
       setImageRestorationSaving(false)
     }
   }, [imageRestorationMode])
+
+  const toggleLipImage = useCallback(async (enabled: boolean) => {
+    setLipImageSaving(true)
+    try {
+      await requestJson('/debug/lip_image', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      await loadHealth() // 使えなかった時の理由も health に入っている
+      setLipImageSaving(false)
+    }
+  }, [loadHealth])
 
   const updateCropFactor = useCallback(async () => {
     const cropFactor = Math.min(5, Math.max(0.5, cropFactorDraft))
@@ -3199,6 +3217,16 @@ function App() {
             </select>
             <strong>{imageRestorationEnabled ? 'On' : 'Off'}</strong>
           </label>
+          <label className="toggleRow">
+            <input
+              type="checkbox"
+              checked={health?.lip_image_enabled ?? false}
+              disabled={!health || lipImageSaving}
+              onChange={(event) => void toggleLipImage(event.target.checked)}
+            />
+            lip 画像を使う (話す時の顔を characters/lip.png か lip.jpg にする)
+          </label>
+          {health?.lip_image_error && <div className="hintRow">lip 画像を使えませんでした: {health.lip_image_error}</div>}
           <label className="fieldRow debugTextField cropFactorField">
             <span>Crop Factor</span>
             <input

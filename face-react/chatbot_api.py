@@ -44,6 +44,7 @@ import input_guard
 from u2netp_matting import U2NetPMatting
 from modules.live_portrait.live_portrait_inferencer import LivePortraitInferencer, PendingDownload
 from character_config import FaceCharacter, FaceCharacterConfigError, load_face_character, reserved_viewer_names
+from modules.utils.image_helper import image_path_to_array
 from modules.utils.paths import MODELS_DIR, OUTPUTS_DIR
 from pose_math import (
     apply_quat_to_params,
@@ -547,6 +548,13 @@ AVATAR_UPLOAD_MAX_BYTES = 30 * 1024 * 1024
 AVATAR_CURRENT_PATH = AVATAR_UPLOAD_DIR / "current.json"
 # BiRefNet on/off as last chosen in the settings page. Until a choice is saved, BIREFNET_ENABLED decides.
 BIREFNET_CHOICE_PATH = AVATAR_UPLOAD_DIR.parent / "birefnet.json"
+# "lip 画像を使う": while speaking, animate characters/lip.png (or lip.jpg) instead of the face image.
+LIP_IMAGE_DIR = Path(__file__).resolve().parent.parent / "characters"
+LIP_IMAGE_CHOICE_PATH = AVATAR_UPLOAD_DIR.parent / "lip_image.json"
+
+
+def find_lip_image(folder: Path = LIP_IMAGE_DIR) -> Path | None:
+    return next((path for path in (folder / "lip.png", folder / "lip.jpg") if path.is_file()), None)
 
 
 def saved_birefnet_choice(path: Path = BIREFNET_CHOICE_PATH) -> bool | None:
@@ -1143,6 +1151,10 @@ class ImageRestorationSettings(BaseModel):
     mode: str | None = None
 
 
+class LipImageSettings(BaseModel):
+    enabled: bool
+
+
 class FaceActionRequest(BaseModel):
     name: str
     timing: Literal["now", "after_speech"] = "now"
@@ -1602,8 +1614,9 @@ class ChatbotPortraitServer:
     ):
         self.avatar_path = str(Path(avatar_path))
         self.default_avatar_path = self.avatar_path
-        # One portrait serves both idle and speech (no separate mouth-open variant).
+        # One portrait serves both idle and speech, unless "lip 画像を使う" is on (_preload_lip).
         self.lip_avatar_path = self.avatar_path
+        self.lip_image_enabled = saved_birefnet_choice(LIP_IMAGE_CHOICE_PATH) is True
         self.crop_factor = crop_factor
         self.started_at = time.perf_counter()
         self.inferencer = LivePortraitInferencer(
@@ -1623,13 +1636,7 @@ class ChatbotPortraitServer:
             warmup=True,
         )
         self.idle_psi = self.inferencer.psi
-        self.inferencer.preload_chatbot_avatar(
-            avatar_path=self.lip_avatar_path,
-            crop_factor=crop_factor,
-            warmup=True,
-        )
-        self.lip_psi = self.inferencer.psi
-        self.inferencer.psi = self.idle_psi
+        self._preload_lip()
         self.sessions: dict[str, SpeechSession] = {}
         self.motion_blur_state: dict[str, tuple[float, np.ndarray]] = {}
         # 発話の最後に描いた最終ポーズ (gaze 適用後) と、その時刻 (time.monotonic())。
@@ -1923,14 +1930,58 @@ class ChatbotPortraitServer:
         )
         self.idle_psi = self.inferencer.psi
         self._compute_hybrid_src_alpha(self.idle_psi, self.avatar_path)
-        self.inferencer.preload_chatbot_avatar(
-            avatar_path=self.lip_avatar_path,
-            crop_factor=crop_factor,
-            warmup=True,
-        )
-        self.lip_psi = self.inferencer.psi
+        self._preload_lip()
         self._compute_hybrid_src_alpha(self.lip_psi, self.lip_avatar_path)
-        self.inferencer.psi = self.idle_psi
+
+    def _preload_lip(self) -> None:
+        """Prepare lip_psi (the face drawn while speaking) from the lip image or the face image.
+
+        A lip image that is missing or has no detectable face turns the option off instead of
+        stopping the server: the face image is used, and lip_image_error says why.
+        """
+        self.lip_image_error = None
+        lip_image = find_lip_image() if self.lip_image_enabled else None
+        try:
+            if self.lip_image_enabled and lip_image is None:
+                raise FileNotFoundError(f"lip.png / lip.jpg not found in {LIP_IMAGE_DIR}")
+            self._preload_lip_source(lip_image)
+        except Exception as exc:
+            if not self.lip_image_enabled:
+                raise
+            print(f"[lip_image] disabled: {exc}")
+            self.lip_image_enabled = False
+            self.lip_image_error = str(exc)
+            self._preload_lip_source(None)
+        finally:
+            self.inferencer.psi = self.idle_psi
+
+    def _preload_lip_source(self, lip_image: Path | None) -> None:
+        source = self.avatar_path
+        if lip_image is not None:
+            # Same size as the face image: another size would re-capture the CUDA graph at every
+            # switch between idle and speech (a visible stall).
+            source = image_path_to_array(str(lip_image))[0]
+            height, width = self.idle_psi.src_rgb.shape[:2]
+            if source.shape[:2] != (height, width):
+                if abs(source.shape[1] / source.shape[0] - width / height) > 0.01:
+                    raise ValueError("the lip image must have the same aspect ratio as the face image")
+                source = np.array(Image.fromarray(source).resize((width, height), Image.LANCZOS))
+            # detect_face falls back to the whole picture, which would animate something else than the face.
+            find_faces = self.inferencer.get_face_bboxes
+            if len(find_faces(source)) == 0 and len(find_faces(self.idle_psi.src_rgb)) > 0:
+                raise ValueError("no face found in the lip image")
+        self.inferencer.preload_chatbot_avatar(avatar_path=source, crop_factor=self.crop_factor, warmup=True)
+        self.lip_psi = self.inferencer.psi
+        self.lip_avatar_path = str(lip_image or self.avatar_path)
+
+    def set_lip_image(self, enabled: bool) -> None:
+        """Switch the speaking face. Raises ValueError (and stays off) if the lip image cannot be used."""
+        self.lip_image_enabled = enabled
+        self._preload_lip()
+        self._compute_hybrid_src_alpha(self.lip_psi, self.lip_avatar_path)
+        self.invalidate_mask_cache()
+        if enabled and not self.lip_image_enabled:
+            raise ValueError(self.lip_image_error)
 
     def reload_idle_avatar(self) -> None:
         self.inferencer.preload_chatbot_avatar(
@@ -1948,17 +1999,10 @@ class ChatbotPortraitServer:
             raise FileNotFoundError(str(next_avatar_path))
 
         self.avatar_path = str(next_avatar_path)
-        self.lip_avatar_path = self.avatar_path
         self.invalidate_mask_cache()
         self.reload_idle_avatar()
-        self.inferencer.preload_chatbot_avatar(
-            avatar_path=self.lip_avatar_path,
-            crop_factor=self.crop_factor,
-            warmup=True,
-        )
-        self.lip_psi = self.inferencer.psi
+        self._preload_lip()
         self._compute_hybrid_src_alpha(self.lip_psi, self.lip_avatar_path)
-        self.inferencer.psi = self.idle_psi
         return {
             "avatar_path": self.avatar_path,
             "lip_avatar_path": self.lip_avatar_path,
@@ -2952,6 +2996,8 @@ def create_app(
             "ok": True,
             "avatar_path": server.avatar_path,
             "lip_avatar_path": server.lip_avatar_path,
+            "lip_image_enabled": server.lip_image_enabled,
+            "lip_image_error": server.lip_image_error,
             "crop_factor": server.crop_factor,
             "device": server.inferencer.device,
             "cuda_device_name": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
@@ -3140,6 +3186,16 @@ def create_app(
             "enabled": server.image_restoration_mode != "off",
             "mode": server.image_restoration_mode,
         }
+
+    @app.put("/debug/lip_image")
+    async def set_lip_image(settings: LipImageSettings):
+        try:
+            server.set_lip_image(settings.enabled)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=f"could not use the lip image: {exc}") from exc
+        LIP_IMAGE_CHOICE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        LIP_IMAGE_CHOICE_PATH.write_text(json.dumps({"enabled": settings.enabled}), encoding="utf-8")
+        return {"enabled": server.lip_image_enabled, "lip_avatar_path": server.lip_avatar_path}
 
     @app.get("/debug/crop_factor")
     async def get_crop_factor_settings():

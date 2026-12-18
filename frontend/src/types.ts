@@ -20,6 +20,8 @@ export type HealthPayload = {
   ok: boolean
   avatar_path?: string
   lip_avatar_path?: string
+  lip_image_enabled?: boolean
+  lip_image_error?: string | null
   crop_factor?: number
   device?: string
   cuda_device_name?: string | null
