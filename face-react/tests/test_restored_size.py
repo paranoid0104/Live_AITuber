@@ -10,6 +10,7 @@ import torch.nn.functional as F
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from modules.image_restoration.real_esrgan.real_esrgan_inferencer import RealESRGANInferencer
+from modules.image_restoration.real_esrgan.wrapper.srvgg_net_compact import SRVGGNetCompact
 from modules.live_portrait.live_portrait_inferencer import LivePortraitInferencer
 
 
@@ -39,7 +40,7 @@ def test_restored_frames_are_1024_and_stay_in_place():
     plain = inf._paste_back_tensor(crop, inf._paste_back_cache(psi, 512, 512, crop.device)).numpy()
     assert plain.shape == (512, 512, 3)
     for mode in ("face", "full"):
-        out = inf._render_restored(psi, crop, mode)
+        out = inf._compose(crop, inf._mode_cache(psi, mode=mode, warp_out=crop), mode)
         assert out.shape == (1024, 1024, 3) and out.dtype == torch.uint8, mode
         small = F.avg_pool2d(out.permute(2, 0, 1)[None].float(), 2)[0].permute(1, 2, 0).numpy()
         diff = np.abs(small - plain.astype(np.float32))
@@ -52,23 +53,52 @@ def test_restored_frames_are_1024_and_stay_in_place():
 
 def test_larger_and_non_square_avatars():
     inf = _inferencer()
-    assert inf._restored_size(_psi(1536, 1536)) == (1536, 1536)
-    assert inf._restored_size(_psi(512, 384)) == (1024, 768)
+    assert inf._restored_size(1536, 1536) == (1536, 1536)
+    assert inf._restored_size(512, 384) == (1024, 768)
     crop = torch.zeros(1, 3, 512, 512)
-    assert inf._render_restored(_psi(512, 384), crop, "face").shape == (1024, 768, 3)
+    cache = inf._mode_cache(_psi(512, 384), crop, "face")
+    assert inf._compose(crop, cache, "face").shape == (1024, 768, 3)
 
 
 def test_restore_tensor_keeps_the_input_size_unless_asked():
     esrgan = RealESRGANInferencer.__new__(RealESRGANInferencer)
     esrgan.device = "cpu"
-    esrgan._load_tensor_net = lambda: (lambda x: F.interpolate(x, scale_factor=4, mode="nearest"))
+    esrgan._load_tensor_net = lambda up: (lambda x: F.interpolate(x, scale_factor=up, mode="nearest"))
     image = torch.rand(1, 3, 32, 32)
     assert torch.allclose(esrgan.restore_tensor(image), image, atol=1e-6)
     assert torch.allclose(esrgan.restore_tensor(image, (64, 64)), F.interpolate(image, scale_factor=2), atol=1e-6)
+    assert esrgan.restore_tensor(image, (128, 128)).shape == (1, 3, 128, 128)  # 2 倍で足りない小さな絵
+
+
+def test_reduced_network_equals_the_shrunk_x4_output():
+    torch.manual_seed(0)
+    net = SRVGGNetCompact(num_feat=8, num_conv=2, upscale=4).double()
+    image = torch.rand(1, 3, 16, 20, dtype=torch.float64)
+    with torch.no_grad():
+        expected = F.avg_pool2d(net(image), 2)
+        assert torch.allclose(net.reduce_upscale(2).double()(image), expected, atol=1e-12)
+
+
+def test_int8_calibration_stays_close_and_is_undone():
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+    from build_realesrgan_trt import quantized
+
+    torch.manual_seed(0)
+    net = SRVGGNetCompact(num_feat=8, num_conv=10, upscale=2).eval()
+    image = torch.rand(1, 3, 32, 32)
+    with torch.no_grad():
+        before = net(image)
+        with quantized(net, image):
+            inside = net(image)
+        assert torch.equal(net(image), before)
+    assert not torch.equal(inside, before)  # 8 ビットの計算になっている
+    assert (inside - before).abs().max() < 0.02
 
 
 if __name__ == "__main__":
     test_restored_frames_are_1024_and_stay_in_place()
     test_larger_and_non_square_avatars()
     test_restore_tensor_keeps_the_input_size_unless_asked()
+    test_reduced_network_equals_the_shrunk_x4_output()
+    test_int8_calibration_stays_close_and_is_undone()
     print("OK")

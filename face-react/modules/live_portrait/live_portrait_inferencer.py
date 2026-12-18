@@ -306,10 +306,11 @@ class LivePortraitInferencer:
                                                  s_info['roll'] + es.r[2])
                 x_d_new = (s_info['scale'] * (1 + es.s)) * ((s_exp + es.e) @ new_rotate) + s_info['t']
 
-                # チャットボットの通常経路 (保存なし・復元なし・CUDA): stitching から GPU paste-back までを
+                # チャットボットの経路 (保存なし・CUDA): stitching から復元・GPU paste-back までを
                 # 1 関数 (_render_core) で行い、use_cuda_graph なら CUDA Graph で再生する。
-                if self.device == "cuda" and not save_outputs and not enable_image_restoration:
-                    hwc, deformation, occlusion = self._render_gpu(psi, x_d_new)
+                if self.device == "cuda" and not save_outputs:
+                    mode = image_restoration_mode if enable_image_restoration else "off"
+                    hwc, deformation, occlusion = self._render_gpu(psi, x_d_new, mode)
                     # hybrid_alpha.py 用の dense flow。Graph では次の再生で上書きされる静的バッファ。
                     self.last_warp_meta = {"deformation": deformation, "occlusion": occlusion, "psi": psi}
                     return self._download(hwc, defer_download)
@@ -326,9 +327,6 @@ class LivePortraitInferencer:
                     "psi": psi,
                 }
                 warp_out = warp_ret['out']
-                if enable_image_restoration and self.device == "cuda" and not save_outputs:
-                    # チャットボットの復元あり経路。拡大した絵を縮めずに RESTORED_SIZE で返す。
-                    return self._download(self._render_restored(psi, warp_out, image_restoration_mode), defer_download)
                 if enable_image_restoration and image_restoration_mode == "face":
                     # parse_output より前に GPU テンソルのまま復元する。CPU 往復と
                     # cv2 の色順変換が消えて 99.6ms -> 約9ms (RTX 5070 実測)。
@@ -339,29 +337,25 @@ class LivePortraitInferencer:
                 # get_auto_incremental_file_path が os.listdir するため枚数が増えるほど
                 # 遅くなっていた (実測 +13ms/frame)。
                 need_out_img_path = enable_image_restoration and image_restoration_mode != "face"
-                # crop_out (クロップ空間のままの絵) は保存にしか使わない。要らないなら
-                # paste-back ごと GPU で済ませて転送を完成画像 1 回に減らす。
+                # crop_out (クロップ空間のままの絵) は保存にしか使わない。
                 need_crop_out = save_outputs or need_out_img_path
 
-                if not need_crop_out and isinstance(warp_out, torch.Tensor) and warp_out.is_cuda:
-                    out = self._paste_back_gpu(psi, warp_out, defer_download=defer_download)
-                else:
-                    crop_out = self.pipeline.parse_output(warp_out)[0]
+                crop_out = self.pipeline.parse_output(warp_out)[0]
 
-                    crop_with_fullsize = cv2.warpAffine(crop_out, psi.crop_trans_m, get_rgb_size(psi.src_rgb), cv2.INTER_LINEAR)
-                    # (1 - mask) * src はフレーム間で不変なので psi に遅延キャッシュする
-                    # (毎フレーム再計算すると全画素 float 演算が 2 回余計に走る)。
-                    inv_masked_src = getattr(psi, 'inv_masked_src', None)
-                    if inv_masked_src is None:
-                        inv_masked_src = ((1 - psi.mask_ori) * psi.src_rgb).astype(np.float32)
-                        psi.inv_masked_src = inv_masked_src
-                    out = np.clip(psi.mask_ori * crop_with_fullsize + inv_masked_src, 0, 255).astype(np.uint8)
+                crop_with_fullsize = cv2.warpAffine(crop_out, psi.crop_trans_m, get_rgb_size(psi.src_rgb), cv2.INTER_LINEAR)
+                # (1 - mask) * src はフレーム間で不変なので psi に遅延キャッシュする
+                # (毎フレーム再計算すると全画素 float 演算が 2 回余計に走る)。
+                inv_masked_src = getattr(psi, 'inv_masked_src', None)
+                if inv_masked_src is None:
+                    inv_masked_src = ((1 - psi.mask_ori) * psi.src_rgb).astype(np.float32)
+                    psi.inv_masked_src = inv_masked_src
+                out = np.clip(psi.mask_ori * crop_with_fullsize + inv_masked_src, 0, 255).astype(np.uint8)
 
-                    if need_crop_out:
-                        temp_out_img_path = get_auto_incremental_file_path(TEMP_DIR, "png")
-                        out_img_path = get_auto_incremental_file_path(OUTPUTS_DIR, "png")
-                        save_image(numpy_array=crop_out, output_path=temp_out_img_path)
-                        out_img_path = save_image(numpy_array=out, output_path=out_img_path)
+                if need_crop_out:
+                    temp_out_img_path = get_auto_incremental_file_path(TEMP_DIR, "png")
+                    out_img_path = get_auto_incremental_file_path(OUTPUTS_DIR, "png")
+                    save_image(numpy_array=crop_out, output_path=temp_out_img_path)
+                    out_img_path = save_image(numpy_array=out, output_path=out_img_path)
 
                 if enable_image_restoration and image_restoration_mode != "face":
                     out = self.resrgan_inferencer.restore_image(out_img_path)
@@ -370,20 +364,26 @@ class LivePortraitInferencer:
         except Exception as e:
             raise
 
-    def _restored_size(self, psi) -> tuple[int, int]:
+    def _restored_size(self, height: int, width: int) -> tuple[int, int]:
         """Image Restoration がオンの時の出力 (H, W)。長辺を RESTORED_SIZE に揃え、元から大きい絵は縮めない。"""
-        height, width = psi.src_rgb.shape[:2]
         scale = max(1.0, self.RESTORED_SIZE / max(height, width))
         return round(height * scale), round(width * scale)
 
-    def _render_restored(self, psi, warp_out: torch.Tensor, mode: str) -> torch.Tensor:
-        """復元した (H, W, 3) uint8 の GPU テンソルを _restored_size で返す。"""
-        size = self._restored_size(psi)
+    def _mode_cache(self, psi, warp_out: torch.Tensor, mode: str) -> dict:
+        """_compose に渡す paste-back キャッシュ。face だけは復元後の大きさで貼り戻す。"""
         if mode == "face":
-            crop = self.resrgan_inferencer.restore_tensor(warp_out, (self.RESTORED_SIZE, self.RESTORED_SIZE))
-            return self._paste_back_tensor(crop, self._paste_back_cache(psi, *crop.shape[2:], crop.device, size))
-        full = self._paste_back_tensor(warp_out, self._paste_back_cache(psi, *warp_out.shape[2:], warp_out.device))
-        restored = self.resrgan_inferencer.restore_tensor(self._to_unit_nchw(full), size)
+            return self._paste_back_cache(psi, self.RESTORED_SIZE, self.RESTORED_SIZE, warp_out.device,
+                                          self._restored_size(*psi.src_rgb.shape[:2]))
+        return self._paste_back_cache(psi, *warp_out.shape[2:], warp_out.device)
+
+    def _compose(self, warp_out: torch.Tensor, cache: dict, mode: str) -> torch.Tensor:
+        """クロップの絵を (必要なら復元して) 元画像に貼り戻し、(H, W, 3) uint8 の GPU テンソルを返す。"""
+        if mode == "face":
+            warp_out = self.resrgan_inferencer.restore_tensor(warp_out, (self.RESTORED_SIZE, self.RESTORED_SIZE))
+        hwc = self._paste_back_tensor(warp_out, cache)
+        if mode in ("off", "face"):
+            return hwc
+        restored = self.resrgan_inferencer.restore_tensor(self._to_unit_nchw(hwc), self._restored_size(*hwc.shape[:2]))
         return (restored[0] * 255.0).round().to(torch.uint8).permute(1, 2, 0).contiguous()
 
     @staticmethod
@@ -434,7 +434,7 @@ class LivePortraitInferencer:
         inv_src = np.ascontiguousarray(((1 - mask_ori) * src_rgb).astype(np.float32))
         inv_src_t = torch.from_numpy(inv_src).to(device).permute(2, 0, 1).unsqueeze(0)
 
-        cache = {'crop': (crop_h, crop_w), 'grid': grid, 'mask': mask_t, 'inv_src': inv_src_t}
+        cache = {'crop': (crop_h, crop_w), 'restored_crop': crop_h == self.RESTORED_SIZE, 'grid': grid, 'mask': mask_t, 'inv_src': inv_src_t}
         psi._paste_back_gpu_cache = cache
         return cache
 
@@ -442,19 +442,6 @@ class LivePortraitInferencer:
     def _resize_matrix(scale_x: float, scale_y: float) -> np.ndarray:
         """画像を scale 倍した時に、元の画素座標を新しい画素座標へ移す 3x3 行列。"""
         return np.array([[scale_x, 0, (scale_x - 1) / 2], [0, scale_y, (scale_y - 1) / 2], [0, 0, 1]], dtype=np.float64)
-
-    def _paste_back_gpu(self, psi, warp_out: torch.Tensor, defer_download: bool = False):
-        """クロップ結果を元画像の座標へ戻してマスク合成するまでを GPU で行う。
-
-        CPU 版 (parse_output -> cv2.warpAffine -> numpy 合成) は 3.3ms かかっていた
-        (RTX 5070 実測)。GPU 版は 0.22ms で、CPU への転送も完成画像 1 回だけになる。
-        補間を uint8 化前の float で行うので量子化誤差は CPU 版より小さいが、その分
-        cv2 の固定小数点補間とはビット一致しない (実測 PSNR 50.7dB / max 10)。
-
-        defer_download=True なら GPU の完了を待たずに PendingDownload を返す (待つのは呼び出し側)。
-        """
-        cache = self._paste_back_cache(psi, warp_out.shape[2], warp_out.shape[3], warp_out.device)
-        return self._download(self._paste_back_tensor(warp_out, cache), defer_download)
 
     @staticmethod
     def _paste_back_tensor(warp_out: torch.Tensor, cache: dict) -> torch.Tensor:
@@ -475,8 +462,8 @@ class LivePortraitInferencer:
         event.record()
         return PendingDownload(host, event)
 
-    def _render_core(self, f_s, x_s, x_d, paste_cache):
-        """stitching -> warp_decode -> GPU paste-back。eager でも CUDA Graph の中でも同じこの関数を通す。
+    def _render_core(self, f_s, x_s, x_d, paste_cache, mode: str = "off"):
+        """stitching -> warp_decode -> (復元) -> GPU paste-back。eager でも CUDA Graph の中でも同じこの関数を通す。
 
         paste_cache(warp_out) は grid/mask/inv_src の dict を返す関数。autocast の cast キャッシュは
         Graph の撮影中に使うと、撮影後に解放されたメモリを Graph が参照し続けるので切る
@@ -487,19 +474,19 @@ class LivePortraitInferencer:
             x_d = self.pipeline.stitching(x_s, x_d)
             warp_ret = self.pipeline.warp_decode(f_s, x_s, x_d)
             warp_out = warp_ret['out']
-            hwc = self._paste_back_tensor(warp_out, paste_cache(warp_out))
+            hwc = self._compose(warp_out, paste_cache(warp_out), mode)
         return hwc, warp_ret.get('deformation'), warp_ret.get('occlusion_map')
 
-    def _render_gpu(self, psi, x_d):
+    def _render_gpu(self, psi, x_d, mode: str = "off"):
         if self.use_cuda_graph:
             if self.cuda_graph is None:
                 self.cuda_graph = CudaGraphRenderer(self)
-            out = self.cuda_graph.run(psi, x_d)
+            out = self.cuda_graph.run(psi, x_d, mode)
             if out is not None:
                 return out
         return self._render_core(
             psi.f_s_user, psi.x_s_user, x_d,
-            lambda w: self._paste_back_cache(psi, w.shape[2], w.shape[3], w.device),
+            lambda w: self._mode_cache(psi, w, mode), mode,
         )
 
     def preload_chatbot_avatar(self,
@@ -739,7 +726,8 @@ class LivePortraitInferencer:
         return cmd_list, total_length
 
     def get_face_bboxes(self, image_rgb):
-        pred = self.detect_model(image_rgb, conf=0.7, device=self.device)
+        # 文字列で渡すと ultralytics が CUDA_VISIBLE_DEVICES を書き換え、以後の子プロセスが別の GPU を使う。
+        pred = self.detect_model(image_rgb, conf=0.7, device=torch.device(self.device))
         return pred[0].boxes.xyxy.cpu().numpy()
 
     def detect_face(self, image_rgb, crop_factor, sort = True):
@@ -1016,12 +1004,12 @@ class LivePortraitInferencer:
 
 
 class CudaGraphRenderer:
-    """_render_core (stitching -> warp_decode -> GPU paste-back) を 1 本の CUDA Graph で再生する。
+    """_render_core (stitching -> warp_decode -> 復元 -> GPU paste-back) を 1 本の CUDA Graph で再生する。
 
     eager だと PyTorch と TRT の小さな投入が 1 フレームに数百回並び、CPU の投入 (約 12ms) が
     律速になっていた。Graph なら毎フレーム「x_d を静的バッファへコピー -> replay()」だけ。
     psi (アバター) の f_s / x_s / paste-back キャッシュも静的バッファに写すので、同じ形状なら
-    idle / lip / 髪型違いで 1 本の Graph を共有する (形状が変わった時だけ撮り直す)。
+    idle / lip / 髪型違いで 1 本の Graph を共有する (形状か復元モードが変わった時だけ撮り直す)。
     撮った直後に eager と完全一致するかを検査し、一致しなければ以後 eager に戻す (failed に理由)。
 
     静的出力は次の replay() で上書きされる。読み出し (.cpu() / 非同期コピー) は次の replay より
@@ -1049,17 +1037,17 @@ class CudaGraphRenderer:
             "replays": self.replays,
         }
 
-    def run(self, psi, x_d):
+    def run(self, psi, x_d, mode: str = "off"):
         """Graph を再生して (hwc, deformation, occlusion) を返す。使えない時は None (呼び出し側が eager)。"""
         if self.failed:
             return None
         cache = getattr(psi, '_paste_back_gpu_cache', None)
-        if cache is None:
-            return None  # このアバターの初回は eager で paste-back キャッシュを作らせる
-        sig = (tuple(psi.f_s_user.shape), psi.f_s_user.dtype, tuple(psi.x_s_user.shape),
+        if cache is None or cache['restored_crop'] != (mode == "face"):
+            return None  # このアバターとモードの初回は eager で paste-back キャッシュを作らせる
+        sig = (mode, tuple(psi.f_s_user.shape), psi.f_s_user.dtype, tuple(psi.x_s_user.shape),
                tuple(x_d.shape), x_d.dtype, tuple(cache['grid'].shape), tuple(cache['inv_src'].shape))
         if self.graph is None or sig != self.sig:
-            self._capture(psi, x_d, cache, sig)
+            self._capture(psi, x_d, cache, sig, mode)
             if self.graph is None:
                 return None
         elif psi is not self.bound_psi:
@@ -1072,7 +1060,7 @@ class CudaGraphRenderer:
         self.replays += 1
         return self.out
 
-    def _capture(self, psi, x_d, cache, sig) -> None:
+    def _capture(self, psi, x_d, cache, sig, mode) -> None:
         start = time.perf_counter()
         self.graph = self.out = self.static = None  # 古い Graph のメモリを先に手放す
         static = {'x_d': x_d.clone(), 'f_s': psi.f_s_user.clone(), 'x_s': psi.x_s_user.clone(),
@@ -1080,7 +1068,7 @@ class CudaGraphRenderer:
         paste = {'grid': static['grid'], 'mask': static['mask'], 'inv_src': static['inv_src']}
 
         def core():
-            return self.inf._render_core(static['f_s'], static['x_s'], static['x_d'], lambda w: paste)
+            return self.inf._render_core(static['f_s'], static['x_s'], static['x_d'], lambda w: paste, mode)
 
         try:
             # 別ストリームでウォームアップ (cudnn.benchmark の選択と TRT の遅延初期化を撮影前に済ませる)

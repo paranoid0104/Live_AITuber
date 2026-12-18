@@ -172,7 +172,7 @@ NVIDIA の GPU なら、顔を描くモデルを自分の GPU 用に変換して
 | オフ | 約 23fps | 約 41fps |
 | RealESRGAN Face Only | 約 15fps | 約 29fps |
 
-`scripts\stop.bat` で止めてから `face-react` フォルダで次を実行し (3 分ほどかかります)、終わったら起動し直してください。`--image` には自分のキャラクターの画像を指定できます。
+`scripts\stop.bat` で止めてから `face-react` フォルダで次を実行し (全部で 5〜6 分かかります)、終わったら起動し直してください。`--image` には自分のキャラクターの画像を指定できます。
 
 ```bat
 .venv\Scripts\python.exe -m pip install tensorrt-cu12 onnx onnxscript
@@ -180,7 +180,7 @@ NVIDIA の GPU なら、顔を描くモデルを自分の GPU 用に変換して
 .venv\Scripts\python.exe tools\build_realesrgan_trt.py --verify-image ..\characters\sample\face.png
 ```
 
-3 行目は、Image Restoration を使わないなら要りません。変換の前後で絵がほぼ同じになるかを調べ、違いが大きければ設置しません。BiRefNet と同じく、変換した結果は同じ種類の GPU でだけ使え、読み込めないときは元の方式で動きます。
+3 行目は、Image Restoration を使わないなら要りません。16 ビット版と、RTX の AI 専用回路 (Tensor コア) でさらに速い INT8 版を作り、自分の GPU で測って速い方を選びます (RTX 3060 では復元の計算が 37ms → 18ms)。INT8 版は肌などにごくわずかなざらつきが出るので、気になるときは `--fp16` を付けて作り直してください。変換の前後で絵がほぼ同じになるかを調べ、違いが大きければ設置しません。BiRefNet と同じく、変換した結果は同じ種類の GPU でだけ使え、読み込めないときは元の方式で動きます。
 
 Image Restoration をオンにすると、顔を 1024×1024 で出します (オフのときは画像の大きさのまま)。設定で顔を大きく映すほど、細部の差が見えます。
 

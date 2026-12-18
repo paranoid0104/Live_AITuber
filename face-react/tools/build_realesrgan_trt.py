@@ -1,41 +1,43 @@
 # -*- coding: utf-8 -*-
 """Export + build a TensorRT engine for RealESRGAN (realesr-general-x4v3).
 
-Why this exact shape (2026-08-18, RTX 5070, measured):
+Why this exact shape (RTX 5070, measured):
 - The face restoration path feeds RealESRGAN with the spade generator output,
   which is always 1x3x512x512 (models.yaml spade upscale: 2, 256 -> 512) and
   does not depend on crop_factor. So a fixed 512 engine is enough; anything
   else falls back to PyTorch in real_esrgan_inferencer.restore_tensor().
-- The old CPU path cost 99.6ms per call, and only 28.5ms of that was the net:
-  66.6ms went into pulling the 2048x2048 fp32 output to the CPU and shrinking
-  it back to 512 with cv2 LANCZOS4 (the pipeline runs at scale=1, so 15/16 of
-  the upscaled pixels are thrown away). GPU-side avg_pool2d(4) removes it.
-- Net alone: 28.5ms fp32-contig / 19.4ms channels_last / 8.2ms this engine.
+- The model upscales x4, but the picture is shown at 1024. reduce_upscale(2) folds
+  the 2048 -> 1024 shrink into the last conv, so the 2048 picture is never made.
 
 The engine covers the bare network:
 
     input  (1, 3, 512, 512)   float32, 0..1, RGB
-    output (1, 3, 2048, 2048) float32, 0..1, RGB
+    output (1, 3, 1024, 1024) float32, 0..1, RGB
 
-Downscaling to 512 stays outside the engine (one avg_pool2d, ~0.1ms), so the
-same engine can serve other output scales later.
+Engines are built and compared on this GPU: fp16, and INT8 for the middle layers (RTX
+tensor cores run INT8 convolutions faster). INT8 is kept only if its picture is within
+PSNR_LIMIT of the original model and it is faster; otherwise fp16 is kept.
+RTX 3060: fp16 37.2ms, INT8 17.8ms, 44dB on faces that were not used for calibration.
+INT8 is built INT8_TRIES times because TensorRT does not always pick the same kernels:
+some builds return fp32 from every INT8 conv and take 31ms instead of 18ms.
 
-Usage (run inside Face-react, .venv python):
-    .venv\\Scripts\\python.exe tools\\build_realesrgan_trt.py
-        [--model-dir models] [--engine-dir tools\\onnx_tensorrt\\engine_mixed]
-        [--verify-image path.png]  # a real avatar frame; random noise is a
-                                   # harsher distribution than real inputs and
-                                   # rejects fp16 unfairly
+Usage (run inside face-react, .venv python, with the stack stopped):
+    .venv\\Scripts\\python.exe tools\\build_realesrgan_trt.py --verify-image ..\\characters\\sample\\face.png
 
-Verifies the end metric (the uint8 512x512 that the pipeline actually consumes)
-and refuses to keep the engine if the error is large.
+--verify-image is a real face: it calibrates INT8 and checks both engines. Without it only
+fp16 is built (random noise says nothing about the range of real pictures).
 """
 import argparse
+import contextlib
+import math
+import shutil
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 import cv2
+import numpy as np
 import torch
 import torch.nn.functional as F
 
@@ -44,10 +46,12 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from modules.image_restoration.real_esrgan.wrapper.srvgg_net_compact import SRVGGNetCompact  # noqa: E402
 
-ENGINE_NAME = "realesrgan_x4v3_512.engine"
-ONNX_NAME = "realesrgan_x4v3_512.onnx"
+ENGINE_NAME = "realesrgan_x4v3_512_to_1024.engine"
 MODEL_NAME = "realesr-general-x4v3.pth"
 INPUT_SIZE = 512
+PSNR_LIMIT = 40.0  # dB, INT8 against the original model
+INT8_TRIES = 3
+FP16_EDGE_LAYERS = 4  # first and last convs stay fp16: INT8 errors there are the most visible
 # No default verify image: pass --verify-image with a real portrait frame.
 DEFAULT_VERIFY_IMAGE = None
 
@@ -107,53 +111,79 @@ def make_samples(device: str, verify_image: Path | None, n_random: int = 4):
     return [torch.rand(1, 3, INPUT_SIZE, INPUT_SIZE, device=device) for _ in range(n_random)]
 
 
-def verify_and_bench(net, engine_path: Path, device: str, samples):
+def best_scale(values: torch.Tensor) -> float:
+    """INT8 step with the least 4th-power error (between clipping the peaks and coarse steps)."""
+    peak = values.abs().max().item()
+    errors = {}
+    for ratio in np.linspace(0.15, 1, 60):
+        step = float(peak * ratio / 127)
+        errors[step] = ((values / step).round().clamp(-128, 127) * step - values).pow(4).mean().item()
+    return min(errors, key=errors.get)
+
+
+@contextlib.contextmanager
+def quantized(net, image: torch.Tensor):
+    """Inside the block the middle convs of net fake-quantize, so the ONNX export carries INT8 scales."""
+    convs = [m for m in net.body if isinstance(m, torch.nn.Conv2d)][FP16_EDGE_LAYERS:-FP16_EDGE_LAYERS]
+    seen = {conv: [] for conv in convs}
+    hooks = [c.register_forward_pre_hook(lambda m, a: seen[m].append(a[0].flatten()[::11].clone())) for c in convs]
+    with torch.inference_mode():
+        # Mirrored, darker, brighter and inverted: the engine is also used for later avatars.
+        for x in (image, image.flip(3), image * 0.6, (image * 1.4).clamp(0, 1), 1 - image):
+            net(x)
+    for hook in hooks:
+        hook.remove()
+
+    def make_forward(conv):
+        step = best_scale(torch.cat(seen[conv]))
+        w_step = conv.weight.detach().abs().amax((1, 2, 3)) / 127
+        zero = torch.zeros(len(w_step), dtype=torch.int32, device=w_step.device)
+        return lambda x: F.conv2d(
+            torch.fake_quantize_per_tensor_affine(x, step, 0, -128, 127),
+            torch.fake_quantize_per_channel_affine(conv.weight, w_step, zero, 0, -128, 127),
+            conv.bias, padding=conv.padding)
+
+    for conv in convs:
+        conv.forward = make_forward(conv)
+    try:
+        yield
+    finally:
+        for conv in convs:
+            del conv.forward
+
+
+def export_onnx(net, x, onnx_path: Path, opset: int):
+    print(f"Exporting {onnx_path}")
+    with torch.no_grad():
+        torch.onnx.export(
+            net, (x,), str(onnx_path),
+            input_names=["input"], output_names=["output"],
+            # folding would bake the INT8 weights back into float
+            opset_version=opset, do_constant_folding=False, dynamo=False,
+        )
+
+
+def verify_and_bench(original, engine_path: Path, samples):
+    """(PSNR in dB, max uint8 difference, p50 ms) against the original x4 model shrunk to 1024."""
     from modules.live_portrait.tensorrt_hybrid import TensorRTEngineRunner
 
     runner = TensorRTEngineRunner(engine_path)
-
-    def to_u8(out):
-        """The end metric: what parse_output actually hands to the pipeline."""
-        return F.avg_pool2d(out, 4).clamp_(0, 1).mul_(255).byte().float()
-
-    max_u8_diff = 0.0
-    mean_u8_diff = 0.0
+    squared, max_diff = [], 0.0
     for x in samples:
         with torch.inference_mode():
-            ref = to_u8(net(x))
-            trt_out = to_u8(runner(x)[0].float())
-        diff = (ref - trt_out).abs()
-        max_u8_diff = max(max_u8_diff, diff.max().item())
-        mean_u8_diff = max(mean_u8_diff, diff.mean().item())
-    print(f"verify (uint8 512 output): max |diff| = {max_u8_diff:.2f},"
-          f" mean |diff| = {mean_u8_diff:.4f}  (0-255 scale)")
-
-    def bench(fn, n=50):
-        for _ in range(10):
-            fn()
+            ref = F.avg_pool2d(original(x), 2).clamp(0, 1) * 255
+            diff = (ref - runner(x)[0].float().clamp(0, 1) * 255).abs()
+        squared.append(diff.pow(2).mean().item())
+        max_diff = max(max_diff, diff.max().item())
+    psnr = 10 * math.log10(255 ** 2 / max(max(squared), 1e-12))
+    times = []
+    for _ in range(50):
         torch.cuda.synchronize()
-        times = []
-        for _ in range(n):
-            s = torch.cuda.Event(enable_timing=True)
-            e = torch.cuda.Event(enable_timing=True)
-            s.record()
-            fn()
-            e.record()
-            torch.cuda.synchronize()
-            times.append(s.elapsed_time(e))
-        times.sort()
-        return times[len(times) // 2], times[0]
-
-    x = samples[0]
-    net_half = net.half().to(memory_format=torch.channels_last)
-    x_half = x.half().contiguous(memory_format=torch.channels_last)
-    with torch.inference_mode():
-        p50, tmin = bench(lambda: net_half(x_half))
-        print(f"pytorch fp16 channels_last : p50={p50:.2f}ms min={tmin:.2f}ms")
-        p50, tmin = bench(lambda: runner(x))
-        print(f"tensorrt fp16              : p50={p50:.2f}ms min={tmin:.2f}ms")
-    net.float().to(memory_format=torch.contiguous_format)
-    return max_u8_diff
+        start = time.perf_counter()
+        runner(samples[0])
+        torch.cuda.synchronize()
+        times.append((time.perf_counter() - start) * 1000)
+    return psnr, max_diff, sorted(times)[len(times) // 2]
 
 
 def main():
@@ -162,9 +192,10 @@ def main():
     parser.add_argument("--engine-dir", default=str(REPO_ROOT / "tools" / "onnx_tensorrt" / "engine_mixed"))
     parser.add_argument("--onnx-dir", default=str(REPO_ROOT / "tools" / "onnx_tensorrt" / "onnx"))
     parser.add_argument("--opset", type=int, default=20)
-    parser.add_argument("--fp32", action="store_true", help="build fp32 instead of fp16")
+    parser.add_argument("--fp32", action="store_true", help="build fp32 only")
+    parser.add_argument("--fp16", action="store_true", help="build fp16 only (no INT8)")
     parser.add_argument("--diff-limit", type=float, default=4.0,
-                        help="reject the engine if the uint8 output error exceeds this (0-255 scale)")
+                        help="reject the fp16/fp32 engine if the output error exceeds this (0-255 scale)")
     parser.add_argument("--verify-image", default=DEFAULT_VERIFY_IMAGE,
                         help="real avatar image to verify against")
     args = parser.parse_args()
@@ -177,33 +208,38 @@ def main():
     engine_dir = Path(args.engine_dir)
     engine_dir.mkdir(parents=True, exist_ok=True)
 
-    net = load_network(Path(args.model_dir), device)
-
-    onnx_path = onnx_dir / ONNX_NAME
-    x = torch.rand(1, 3, INPUT_SIZE, INPUT_SIZE, device=device)
-    print(f"Exporting {onnx_path}")
-    with torch.inference_mode():
-        torch.onnx.export(
-            net, (x,), str(onnx_path),
-            input_names=["input"], output_names=["output"],
-            opset_version=args.opset, do_constant_folding=True, dynamo=False,
-        )
-
-    engine_path = engine_dir / ENGINE_NAME
-    start = time.perf_counter()
-    build_engine(onnx_path, engine_path, fp16=not args.fp32)
-    print(f"engine build took {time.perf_counter() - start:.0f}s")
+    original = load_network(Path(args.model_dir), device)
+    net = load_network(Path(args.model_dir), "cpu").reduce_upscale(2).to(device).eval()
 
     verify_image = Path(args.verify_image) if args.verify_image else None
+    if verify_image is not None and not verify_image.is_file():
+        raise SystemExit(f"Image not found: {verify_image}")
     samples = make_samples(device, verify_image)
-    diff = verify_and_bench(net, engine_path, device, samples)
-    if diff > args.diff_limit:
-        engine_path.unlink()
-        raise SystemExit(
-            f"output diff {diff:.2f} > limit {args.diff_limit}; engine removed."
-            " Retry with --fp32."
-        )
-    print("OK: engine written and verified:", engine_path)
+    engine_path = engine_dir / ENGINE_NAME
+    name = "fp32" if args.fp32 else "fp16"
+    results = {}
+    with tempfile.TemporaryDirectory(prefix="realesrgan_trt_") as tmp:
+        def build(kind: str, fp16: bool):
+            onnx_path, path = onnx_dir / f"{Path(ENGINE_NAME).stem}_{kind}.onnx", Path(tmp) / f"{kind}.engine"
+            export_onnx(net, samples[0], onnx_path, args.opset)
+            build_engine(onnx_path, path, fp16=fp16)
+            psnr, max_diff, ms = results[kind] = verify_and_bench(original, path, samples)
+            print(f"{kind}: {ms:.2f}ms, PSNR {psnr:.1f}dB, max |diff| {max_diff:.1f} (0-255 scale)")
+            return path
+
+        chosen = build(name, fp16=not args.fp32)
+        if results[name][1] > args.diff_limit:
+            raise SystemExit(f"output diff {results[name][1]:.2f} > limit {args.diff_limit}; engine was not installed."
+                             " Retry with --fp32.")
+        if verify_image is not None and not (args.fp16 or args.fp32):
+            for i in range(1, INT8_TRIES + 1):
+                kind = f"int8_{i}"
+                with quantized(net, samples[0]):
+                    path = build(kind, fp16=True)
+                if results[kind][0] >= PSNR_LIMIT and results[kind][2] < results[name][2]:
+                    name, chosen = kind, path
+        shutil.copy2(chosen, engine_path)
+    print(f"OK: {name} engine written and verified: {engine_path}")
 
 
 if __name__ == "__main__":

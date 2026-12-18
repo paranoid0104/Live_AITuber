@@ -1,3 +1,4 @@
+import torch
 from torch import nn as nn
 from torch.nn import functional as F
 
@@ -54,6 +55,25 @@ class SRVGGNetCompact(nn.Module):
         self.body.append(nn.Conv2d(num_feat, num_out_ch * upscale * upscale, 3, 1, 1))
         # upsample
         self.upsampler = nn.PixelShuffle(upscale)
+
+    @torch.no_grad()
+    def reduce_upscale(self, upscale):
+        """出力を upscale 倍に下げる。元の出力を area 縮小した絵と同じものを、縮小なしで直接出す。
+
+        area 縮小は隣り合う出力画素の平均で、その画素は最後の conv の別チャンネルなので、
+        conv の重みを先に平均しておけば済む (nearest の base は平均しても変わらない)。
+        """
+        ratio = self.upscale // upscale
+        old = self.body[-1]
+        new = nn.Conv2d(old.in_channels, self.num_out_ch * upscale * upscale, 3, 1, 1)
+        for name in ("weight", "bias"):
+            value = getattr(old, name)
+            blocks = value.view(self.num_out_ch, upscale, ratio, upscale, ratio, *value.shape[1:])
+            getattr(new, name).copy_(blocks.mean(dim=(2, 4)).flatten(0, 2))
+        self.body[-1] = new
+        self.upscale = upscale
+        self.upsampler = nn.PixelShuffle(upscale)
+        return self
 
     def forward(self, x):
         out = x

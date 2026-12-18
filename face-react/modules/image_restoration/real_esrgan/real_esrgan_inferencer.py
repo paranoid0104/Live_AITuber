@@ -16,7 +16,7 @@ from .wrapper.srvgg_net_compact import SRVGGNetCompact
 class RealESRGANInferencer:
     # restore_tensor() 用の TensorRT エンジン。tools/build_realesrgan_trt.py で生成する。
     # 無ければ PyTorch fp16 (channels_last) 経路にそのまま落ちる。
-    TRT_ENGINE_NAME = "realesrgan_x4v3_512.engine"
+    TRT_ENGINE_NAME = "realesrgan_x4v3_512_to_1024.engine"
     # spade generator の出力は 256 -> 512 固定 (models.yaml upscale: 2) なので、
     # エンジンは 512 固定形状。他のサイズで呼ばれたら PyTorch 経路を使う。
     TRT_INPUT_SIZE = 512
@@ -40,7 +40,7 @@ class RealESRGANInferencer:
         )
         self.trt_runner = None
         self.trt_unavailable = False
-        self.tensor_net = None
+        self.tensor_nets = {}
 
         self.available_models = list(MODELS_REALESRGAN_URL.keys())
         self.default_model = self.available_models[0]
@@ -186,10 +186,10 @@ class RealESRGANInferencer:
             self.trt_unavailable = True
         return self.trt_runner
 
-    def _load_tensor_net(self):
+    def _load_tensor_net(self, upscale: int):
         """restore_tensor の PyTorch フォールバック。CUDA では fp16 + channels_last。"""
-        if self.tensor_net is not None:
-            return self.tensor_net
+        if upscale in self.tensor_nets:
+            return self.tensor_nets[upscale]
         model_path = os.path.join(self.model_dir, self.default_model)
         if not model_path.endswith(".pth"):
             model_path += ".pth"
@@ -200,37 +200,42 @@ class RealESRGANInferencer:
         loadnet = torch.load(model_path, map_location="cpu")
         keyname = "params" if "params" in loadnet else "params_ema"
         net.load_state_dict(loadnet[keyname], strict=True)
-        net = net.eval().to(torch.device(self.device))
+        net = net.reduce_upscale(upscale).eval().to(torch.device(self.device))
         if self.device == "cuda":
             # channels_last だけで 28.5ms -> 19.4ms (RTX 5070 実測)
             net = net.half().to(memory_format=torch.channels_last)
-        self.tensor_net = net
+        self.tensor_nets[upscale] = net
         return net
 
     @torch.no_grad()
     def restore_tensor(self, image_tensor: torch.Tensor, out_size: Optional[tuple] = None) -> torch.Tensor:
         """GPU 上で完結する復元 (face モード用)。入出力とも (1, 3, H, W) の 0-1 RGB。
 
-        restore_array と違い CPU 往復も cv2 の色順変換も挟まない。x4 出力を out_size (H, W) まで
-        area 縮小して返す (省略時は入力と同じ大きさ)。RTX 5070 実測で 99.6ms -> 約9ms。
+        restore_array と違い CPU 往復も cv2 の色順変換も挟まない。out_size (H, W) で返す
+        (省略時は入力と同じ大きさ)。モデルは x4 だが、2 倍までで足りる時は最初から 2 倍で出す
+        (reduce_upscale。x4 を縮めたのと同じ絵)。
         """
         if image_tensor.ndim != 4 or image_tensor.shape[1] != 3:
             raise ValueError(f"restore_tensor expects (1, 3, H, W), got {tuple(image_tensor.shape)}")
 
         h, w = image_tensor.shape[2], image_tensor.shape[3]
+        out_size = tuple(out_size or (h, w))
+        upscale = 2 if out_size[0] <= h * 2 and out_size[1] <= w * 2 else 4
         x = image_tensor.clamp(0, 1)
         runner = None
-        if self.device == "cuda" and h == w == self.TRT_INPUT_SIZE:
+        if self.device == "cuda" and upscale == 2 and h == w == self.TRT_INPUT_SIZE:
             runner = self._load_trt_runner()
 
         if runner is not None:
             out = runner(x.float())[0]
         else:
-            net = self._load_tensor_net()
+            net = self._load_tensor_net(upscale)
             if self.device == "cuda":
                 x = x.half().contiguous(memory_format=torch.channels_last)
             out = net(x)
-        out = F.interpolate(out.float(), size=out_size or (h, w), mode="area")
+        out = out.float()
+        if tuple(out.shape[2:]) != out_size:
+            out = F.interpolate(out, size=out_size, mode="area")
         return out.clamp_(0, 1).to(image_tensor.dtype)
 
     @staticmethod
