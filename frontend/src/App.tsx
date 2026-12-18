@@ -181,6 +181,11 @@ async function switchCanvasOrientation(orientation: CanvasOrientation) {
   }
 }
 
+// コメントに返事する画面を 1 つに決めるための、開いている画面ごとの目印
+const pageId = Math.random().toString(36).slice(2)
+// 表示画面は、メイン画面 (1 秒ごとに確認) が先に受け持てるようこれだけ待つ
+const canvasClaimDelayMs = 2500
+
 function App() {
   const isCanvasWindow = useMemo(() => {
     const params = new URLSearchParams(window.location.search)
@@ -1692,8 +1697,8 @@ function App() {
   }, [])
 
   const publishCanvasSession = useCallback((nextSession: SpeechSession, nextMessages: ChatMessage[]) => {
-    postCanvasMessage({ type: 'play-session', session: nextSession, messages: nextMessages })
-    if (isCanvasWindow) return
+    // 表示画面が返事した時は PUT だけ (BroadcastChannel は同じ画面の受信側にも届き、二重に再生する)
+    if (!isCanvasWindow) postCanvasMessage({ type: 'play-session', session: nextSession, messages: nextMessages })
     void requestJson<CanvasSessionState>('/frontend/current-session', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -1704,8 +1709,7 @@ function App() {
   // ライブチャットに「ユーザーコメントのみ」を先行表示するための pending state。
   // session=null で PUT すると canvasWindow タブはポーリングで messages だけ更新する(playSession は呼ばない)。
   const publishPendingMessages = useCallback((pendingMessages: ChatMessage[]) => {
-    postCanvasMessage({ type: 'messages', messages: pendingMessages })
-    if (isCanvasWindow) return
+    if (!isCanvasWindow) postCanvasMessage({ type: 'messages', messages: pendingMessages })
     void requestJson<CanvasSessionState>('/frontend/current-session', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -2336,9 +2340,23 @@ function App() {
   useEffect(() => {
     let active = true
 
+    // 返事は 1 コメントにつき 1 画面だけ。メイン画面を優先し、開いていない (裏に隠れて止まっている) 時は
+    // 配信に映している表示画面が代わりに返事する。
+    const claimAndEnqueue = async (commentId: string, item: Parameters<typeof enqueueBroadcastComment>[1]) => {
+      if (isCanvasWindow) await new Promise((resolve) => window.setTimeout(resolve, canvasClaimDelayMs))
+      const { granted } = await requestJson<{ granted: boolean }>('/broadcast/claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: commentId, page: pageId, canvas: isCanvasWindow }),
+      })
+      if (!granted) return
+      console.log('[broadcast-chat] enqueue:', item.text)
+      setBroadcastChatQueue((queue) => enqueueBroadcastComment(queue, item))
+    }
+
     const loadBroadcastComment = async () => {
       try {
-        const payload = await requestJson<BroadcastLatestCommentPayload>(`/broadcast/latest-comment?_=${Date.now()}`)
+        const payload = await requestJson<BroadcastLatestCommentPayload>(`/broadcast/latest-comment?${isCanvasWindow ? `canvas=${pageId}&` : ''}_=${Date.now()}`)
         if (!active || !payload.comment) return
         const firstPoll = seenBroadcastCommentsRef.current === null
         const { fresh, seen } = unseenBroadcastComments(payload.comment, seenBroadcastCommentsRef.current)
@@ -2361,15 +2379,14 @@ function App() {
             return [...current, nextMessage].slice(-12)
           })
           // 開いた時に残っていたコメントはカードに出すだけ。返事すると、縦横の切り替えや再読込のたびに同じコメントへ返事し直す。
-          if (!isCanvasWindow && !firstPoll) {
-            console.log('[broadcast-chat] enqueue:', messageText)
-            setBroadcastChatQueue((queue) => enqueueBroadcastComment(queue, {
+          if (!firstPoll) {
+            claimAndEnqueue(commentId, {
               text: messageText,
               userId: comment.author_channel_id,
               authorName: comment.author_name,
               avatarUrl: comment.author_image_url || undefined,
               priority: isPriorityComment(messageText, character.callNames),
-            }))
+            }).catch((err) => console.warn('[broadcast-chat] claim failed:', err))
           }
         }
       } catch {
@@ -2386,7 +2403,6 @@ function App() {
   }, [isCanvasWindow, character.callNames])
 
   useEffect(() => {
-    if (isCanvasWindow) return
     if (broadcastChatProcessingRef.current) return
     // 独り言(monologue)再生中にコメントが来たら、chat/song の再生は守ったまま
     // 独り言だけを止めて即座にコメント処理へ進む。stopPlayback が mode='idle' にするので
@@ -2418,7 +2434,7 @@ function App() {
       .finally(() => {
         broadcastChatProcessingRef.current = false
       })
-  }, [mode, broadcastChatQueue, chatText, isCanvasWindow, stopPlayback])
+  }, [mode, broadcastChatQueue, chatText, stopPlayback])
 
   const resetColors = (keys: Array<keyof ThemeColors>) => {
     setThemeColors((colors) => ({ ...colors, ...Object.fromEntries(keys.map((key) => [key, defaultThemeColors[key]])) }))

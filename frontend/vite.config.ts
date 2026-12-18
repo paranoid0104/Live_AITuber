@@ -118,6 +118,26 @@ const handleBgm = (req: IncomingMessage, res: ServerResponse) => {
   stream.pipe(res)
 }
 
+// Decides which open page answers a comment: each comment goes to one page only. The main page may always
+// take it; of the canvas pages only the longest-open one still polling may, so two never talk over each other.
+const canvasAliveMs = 5000
+export const createCommentClaims = () => {
+  const canvases = new Map<string, number>()
+  const claimed = new Set<string>()
+  return {
+    sawCanvas: (page: string, now: number) => {
+      for (const [id, at] of canvases) if (now - at > canvasAliveMs) canvases.delete(id)
+      canvases.set(page, now)
+    },
+    claim: (comment: string, page: string, canvas: boolean, now: number) => {
+      if (claimed.has(comment)) return false
+      if (canvas && [...canvases].find(([, at]) => now - at <= canvasAliveMs)?.[0] !== page) return false
+      claimed.add(comment)
+      return true
+    },
+  }
+}
+
 // The server only persists what the client sends. Defaults and clamping live in
 // src/lib/normalize.ts, which runs on every read, so there is a single source of truth.
 function frontendStatePlugin(): Plugin {
@@ -206,8 +226,22 @@ function frontendStatePlugin(): Plugin {
     }
   }
 
+  const commentClaims = createCommentClaims()
+  const handleClaimComment = async (req: IncomingMessage, res: ServerResponse) => {
+    if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'Method not allowed' })
+    try {
+      const { id, page, canvas } = JSON.parse(await readRequestBody(req)) as { id?: unknown; page?: unknown; canvas?: unknown }
+      if (typeof id !== 'string' || typeof page !== 'string') throw new Error('id and page are required')
+      sendJson(res, 200, { granted: commentClaims.claim(id, page, canvas === true, Date.now()) })
+    } catch (error) {
+      sendJson(res, 400, { ok: false, error: errorMessage(error) })
+    }
+  }
+
   const handleLatestComment = (req: IncomingMessage, res: ServerResponse) => {
     if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'Method not allowed' })
+    const canvas = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('canvas')
+    if (canvas) commentClaims.sawCanvas(canvas, Date.now())
     try {
       const comment = existsSync(broadcastLatestCommentPath)
         ? JSON.parse(readFileSync(broadcastLatestCommentPath, 'utf8'))
@@ -225,6 +259,7 @@ function frontendStatePlugin(): Plugin {
     '/frontend/current-session': handleCurrentSession,
     '/frontend/bgm': handleBgm,
     '/broadcast/latest-comment': handleLatestComment,
+    '/broadcast/claim': handleClaimComment,
   }
 
   const serve = (req: IncomingMessage, res: ServerResponse) => {
