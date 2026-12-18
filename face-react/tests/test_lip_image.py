@@ -3,6 +3,8 @@
 実行: python tests/test_lip_image.py
 """
 
+import io
+import os
 import sys
 import tempfile
 import types
@@ -16,7 +18,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import chatbot_api  # noqa: E402
-from chatbot_api import ChatbotPortraitServer, find_lip_image  # noqa: E402
+from chatbot_api import ChatbotPortraitServer, default_lip_image, find_lip_image, remember_avatar  # noqa: E402
 
 
 class FakeInferencer:
@@ -37,6 +39,8 @@ class Server:
     _preload_lip = ChatbotPortraitServer._preload_lip
     _preload_lip_source = ChatbotPortraitServer._preload_lip_source
     set_lip_image = ChatbotPortraitServer.set_lip_image
+    load_lip_image = ChatbotPortraitServer.load_lip_image
+    _save_uploaded_image = staticmethod(ChatbotPortraitServer._save_uploaded_image)
     set_idle_avatar = ChatbotPortraitServer.set_idle_avatar
     reload_idle_avatar = ChatbotPortraitServer.reload_idle_avatar
 
@@ -60,10 +64,19 @@ class LipImageTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
-        patch = mock.patch.object(chatbot_api, "find_lip_image", lambda: find_lip_image(self.dir))
+        self.pointer = self.dir / "uploads" / "current_lip.json"
+        patch = mock.patch.object(chatbot_api, "find_lip_image", lambda: self.find())
         patch.start()
         self.addCleanup(patch.stop)
         self.face = self.image("face.png", "white", 64)
+
+    def find(self):
+        return find_lip_image(self.dir, self.pointer)
+
+    def upload(self, server, color, width=64, height=None):
+        buf = io.BytesIO()
+        Image.new("RGB", (width, height or width), color).save(buf, format="PNG")
+        return server.load_lip_image(buf.getvalue(), "my lip.png", self.dir / "uploads")
 
     def image(self, name, color, width, height=None):
         Image.new("RGB", (width, height or width), color).save(self.dir / name)
@@ -76,11 +89,11 @@ class LipImageTest(unittest.TestCase):
         self.assertIs(server.inferencer.psi, server.idle_psi)
 
     def test_png_is_preferred_over_jpg(self):
-        self.assertIsNone(find_lip_image(self.dir))
+        self.assertIsNone(self.find())
         jpg = self.image("lip.jpg", "red", 64)
-        self.assertEqual(find_lip_image(self.dir), jpg)
+        self.assertEqual(self.find(), jpg)
         png = self.image("lip.png", "red", 64)
-        self.assertEqual(find_lip_image(self.dir), png)
+        self.assertEqual(self.find(), png)
 
     def test_on_uses_lip_image_at_the_face_size_and_off_restores(self):
         lip = self.image("lip.png", "red", 32)
@@ -113,6 +126,43 @@ class LipImageTest(unittest.TestCase):
         self.image("lip.png", "red", 64)
         server.set_lip_image(True)
         self.assertIsNone(server.lip_image_error)
+
+    def test_loaded_image_turns_it_on_and_wins_over_the_characters_folder(self):
+        default = self.image("lip.png", "red", 64)
+        server = Server(self.face)
+        path = self.upload(server, "blue")["lip_avatar_path"]
+        self.assertTrue(server.lip_image_enabled)
+        self.assertEqual(server.lip_psi.src_rgb[0, 0].tolist(), [0, 0, 255])
+        self.assertIs(server.inferencer.psi, server.idle_psi)
+        remember_avatar(default_lip_image(self.dir), path, self.pointer)
+        server.set_lip_image(False)
+        self.assert_face_only(server)
+        server.set_lip_image(True)
+        self.assertEqual(server.lip_avatar_path, path)
+        # characters/lip.png を保存し直したら、そちらに戻る
+        stat = default.stat()
+        os.utime(default, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+        self.assertEqual(self.find(), default)
+
+    def test_loaded_image_works_without_a_characters_lip_image(self):
+        server = Server(self.face)
+        path = self.upload(server, "blue")["lip_avatar_path"]
+        remember_avatar(default_lip_image(self.dir), path, self.pointer)
+        self.assertEqual(self.find(), Path(path))
+
+    def test_rejected_upload_keeps_the_current_lip_image(self):
+        server = Server(self.face)
+        good = self.upload(server, "blue")["lip_avatar_path"]
+        for args in (("black",), ("red", 64, 32)):
+            with self.assertRaises(ValueError):
+                self.upload(server, *args)
+        with self.assertRaises(ValueError):
+            server.load_lip_image(b"not an image", "a.png", self.dir / "uploads")
+        self.assertEqual(server.lip_avatar_path, good)
+        self.assertTrue(server.lip_image_enabled)
+        self.assertEqual(server.lip_psi.src_rgb[0, 0].tolist(), [0, 0, 255])
+        self.assertIs(server.inferencer.psi, server.idle_psi)
+        self.assertEqual([p.name for p in (self.dir / "uploads").iterdir()], [Path(good).name])
 
 
 if __name__ == "__main__":

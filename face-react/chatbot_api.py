@@ -548,13 +548,26 @@ AVATAR_UPLOAD_MAX_BYTES = 30 * 1024 * 1024
 AVATAR_CURRENT_PATH = AVATAR_UPLOAD_DIR / "current.json"
 # BiRefNet on/off as last chosen in the settings page. Until a choice is saved, BIREFNET_ENABLED decides.
 BIREFNET_CHOICE_PATH = AVATAR_UPLOAD_DIR.parent / "birefnet.json"
-# "lip 画像を使う": while speaking, animate characters/lip.png (or lip.jpg) instead of the face image.
+# "lip 画像を使う": while speaking, animate the image loaded with "Load Lip Image", or else
+# characters/lip.png (lip.jpg), instead of the face image.
 LIP_IMAGE_DIR = Path(__file__).resolve().parent.parent / "characters"
 LIP_IMAGE_CHOICE_PATH = AVATAR_UPLOAD_DIR.parent / "lip_image.json"
+LIP_CURRENT_PATH = AVATAR_UPLOAD_DIR / "current_lip.json"
 
 
-def find_lip_image(folder: Path = LIP_IMAGE_DIR) -> Path | None:
-    return next((path for path in (folder / "lip.png", folder / "lip.jpg") if path.is_file()), None)
+def default_lip_image(folder: Path = LIP_IMAGE_DIR) -> Path:
+    """characters/lip.png, or lip.jpg if there is no lip.png. The file may not exist."""
+    png, jpg = folder / "lip.png", folder / "lip.jpg"
+    return jpg if jpg.is_file() and not png.is_file() else png
+
+
+def find_lip_image(folder: Path = LIP_IMAGE_DIR, pointer: Path = LIP_CURRENT_PATH) -> Path | None:
+    # Like the face image: saving a new characters/lip.png goes back from the loaded image to that file.
+    default = default_lip_image(folder)
+    loaded = saved_avatar_for(default, pointer)
+    if loaded:
+        return Path(loaded)
+    return default if default.is_file() else None
 
 
 def saved_birefnet_choice(path: Path = BIREFNET_CHOICE_PATH) -> bool | None:
@@ -2009,8 +2022,8 @@ class ChatbotPortraitServer:
             "crop_factor": self.crop_factor,
         }
 
-    def load_avatar_image(self, data: bytes, filename: str, upload_dir: Path = AVATAR_UPLOAD_DIR) -> dict:
-        """Save an image sent from the browser and switch the face to it (until face-react restarts)."""
+    @staticmethod
+    def _save_uploaded_image(data: bytes, filename: str, prefix: str, upload_dir: Path) -> Path:
         suffix = Path(filename or "").suffix.lower()
         if suffix not in AVATAR_UPLOAD_SUFFIXES:
             raise ValueError(f"unsupported image type: {suffix or '(none)'} (use PNG, JPEG or WebP)")
@@ -2025,8 +2038,30 @@ class ChatbotPortraitServer:
             raise ValueError(f"not a readable image: {exc}") from exc
         upload_dir.mkdir(parents=True, exist_ok=True)
         # A new name per upload: the alpha/mask caches are keyed by path.
-        path = upload_dir / f"face-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}{suffix}"
+        path = upload_dir / f"{prefix}-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}{suffix}"
         path.write_bytes(data)
+        return path
+
+    def load_lip_image(self, data: bytes, filename: str, upload_dir: Path = AVATAR_UPLOAD_DIR) -> dict:
+        """Save an image sent from the browser, use it as the speaking face, and turn the option on."""
+        path = self._save_uploaded_image(data, filename, "lip", upload_dir)
+        try:
+            self._preload_lip_source(path)
+        except Exception:
+            # e.g. no face found: keep speaking with the previous image (lip_psi is replaced only on success).
+            path.unlink(missing_ok=True)
+            raise
+        finally:
+            self.inferencer.psi = self.idle_psi
+        self.lip_image_enabled = True
+        self.lip_image_error = None
+        self._compute_hybrid_src_alpha(self.lip_psi, self.lip_avatar_path)
+        self.invalidate_mask_cache()
+        return {"lip_avatar_path": self.lip_avatar_path, "lip_image_enabled": True, "lip_image_error": None}
+
+    def load_avatar_image(self, data: bytes, filename: str, upload_dir: Path = AVATAR_UPLOAD_DIR) -> dict:
+        """Save an image sent from the browser and switch the face to it."""
+        path = self._save_uploaded_image(data, filename, "face", upload_dir)
         previous = (self.avatar_path, self.lip_avatar_path, self.idle_psi, self.lip_psi)
         try:
             return self.set_idle_avatar(str(path))
@@ -3187,15 +3222,29 @@ def create_app(
             "mode": server.image_restoration_mode,
         }
 
+    def save_lip_image_choice(enabled: bool) -> None:
+        LIP_IMAGE_CHOICE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        LIP_IMAGE_CHOICE_PATH.write_text(json.dumps({"enabled": enabled}), encoding="utf-8")
+
     @app.put("/debug/lip_image")
     async def set_lip_image(settings: LipImageSettings):
         try:
             server.set_lip_image(settings.enabled)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=f"could not use the lip image: {exc}") from exc
-        LIP_IMAGE_CHOICE_PATH.parent.mkdir(parents=True, exist_ok=True)
-        LIP_IMAGE_CHOICE_PATH.write_text(json.dumps({"enabled": settings.enabled}), encoding="utf-8")
+        save_lip_image_choice(settings.enabled)
         return {"enabled": server.lip_image_enabled, "lip_avatar_path": server.lip_avatar_path}
+
+    @app.post("/debug/lip_image_file")
+    async def load_lip_image(image: UploadFile = File(...)):
+        data = await image.read()
+        try:
+            resources = server.load_lip_image(data, image.filename or "")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        remember_avatar(default_lip_image(), resources["lip_avatar_path"], LIP_CURRENT_PATH)
+        save_lip_image_choice(True)
+        return {"ok": True, **resources}
 
     @app.get("/debug/crop_factor")
     async def get_crop_factor_settings():

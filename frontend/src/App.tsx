@@ -292,6 +292,7 @@ function App() {
   const [imageRestorationMode, setImageRestorationMode] = useState<ImageRestorationMode>('off')
   const [imageRestorationSaving, setImageRestorationSaving] = useState(false)
   const [lipImageSaving, setLipImageSaving] = useState(false)
+  const [lipImageStatus, setLipImageStatus] = useState('')
   const [cropFactorDraft, setCropFactorDraft] = useState(2.5)
   const [cropFactorSaving, setCropFactorSaving] = useState(false)
   const [chromaColor, setChromaColor] = useState(initialChroma.color)
@@ -1019,6 +1020,28 @@ function App() {
 
 
 
+
+  const lipImageInputRef = useRef<HTMLInputElement>(null)
+  const loadLipImage = useCallback(async (file: File) => {
+    setLipImageSaving(true)
+    setLipImageStatus(`Loading ${file.name} ...`)
+    try {
+      const body = new FormData()
+      body.append('image', file)
+      const { lip_avatar_path, lip_image_enabled, lip_image_error } = await requestJson<HealthPayload>('/debug/lip_image_file', {
+        method: 'POST',
+        body,
+      })
+      setHealth((current) => current ? { ...current, lip_avatar_path, lip_image_enabled, lip_image_error } : current)
+      setLipImageStatus(`Loaded ${file.name}`)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      setLipImageStatus(message)
+      setError(message)
+    } finally {
+      setLipImageSaving(false)
+    }
+  }, [])
 
   const faceImageInputRef = useRef<HTMLInputElement>(null)
   const loadFaceImage = useCallback(async (file: File) => {
@@ -3225,7 +3248,7 @@ function App() {
               disabled={!health || lipImageSaving}
               onChange={(event) => void toggleLipImage(event.target.checked)}
             />
-            lip 画像を使う (話す時の顔を characters/lip.png か lip.jpg にする)
+            lip 画像を使う (話している間だけ lip 画像の顔にする)
           </label>
           {health?.lip_image_error && <div className="hintRow">lip 画像を使えませんでした: {health.lip_image_error}</div>}
           <label className="fieldRow debugTextField cropFactorField">
@@ -3321,6 +3344,27 @@ function App() {
               {avatarResourcesReloading ? 'Loading Face Image ...' : 'Load Face Image'}
             </button>
             {avatarResourcesStatus && <div className="dictionaryMeta">{avatarResourcesStatus}</div>}
+            <input
+              ref={lipImageInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (file) void loadLipImage(file)
+              }}
+            />
+            <button
+              type="button"
+              className="iconButton fullWidth"
+              onClick={() => lipImageInputRef.current?.click()}
+              disabled={lipImageSaving}
+            >
+              <ImageUp size={16} />
+              Load Lip Image
+            </button>
+            {lipImageStatus && <div className="dictionaryMeta">{lipImageStatus}</div>}
           </div>
         </div>
 

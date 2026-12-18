@@ -26,6 +26,7 @@ def png_bytes() -> bytes:
 
 class FakeServer:
     load_avatar_image = ChatbotPortraitServer.load_avatar_image
+    _save_uploaded_image = staticmethod(ChatbotPortraitServer._save_uploaded_image)
 
     def __init__(self, fail: bool = False):
         self.fail = fail
