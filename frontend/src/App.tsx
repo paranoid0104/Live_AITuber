@@ -341,7 +341,9 @@ function App() {
   // 声の大きさ (0-100%)。audioRef.current.volume に反映 (2026-07-26)。
   const [voiceVolume, setVoiceVolume] = useState(() => loadStoredVoiceVolume())
   const [bgmVolume, setBgmVolume] = useState(defaultBgmVolume)
-  useBgm(bgmVolume, isLocalAudioMuted)
+  // Broadcast Mode 中の音は表示画面 (?canvasWindow=1) だけが出す。メイン画面は声も BGM も消す。
+  const audioMuted = isLocalAudioMuted || !shouldRenderCanvas
+  useBgm(bgmVolume, audioMuted)
   // playSession は useCallback (deps: publishCanvasSession, requestPortrait) のため、
   // voiceVolume を deps に足すと歌/独り言/実況を含む全発話経路で再生成されてしまう。
   // 他の可変値と同じく ref 経由で最新値を読ませる (webglBodyRef と同じパターン)。
@@ -2532,7 +2534,7 @@ function App() {
       className={`appShell ${settingsOpen && !isCanvasWindow ? 'settingsOpen' : ''}${isCanvasWindow ? ' canvasWindow' : ''}${isCanvasWindow && isPortraitCanvas ? ' portraitCanvas' : ''}${cardStyle === 'cute' ? ' cardStyleCute' : ''}`}
       style={settingsOpen && !isCanvasWindow ? { gridTemplateColumns: `minmax(0, 1fr) ${settingsPaneWidth}px` } : undefined}
     >
-      {isCanvasWindow && <audio ref={audioRef} className="hiddenAudio" muted={isLocalAudioMuted} onEnded={handleAudioEnded} onError={handleAudioError} />}
+      {isCanvasWindow && <audio ref={audioRef} className="hiddenAudio" muted={audioMuted} onEnded={handleAudioEnded} onError={handleAudioError} />}
       {settingsOpen && !isCanvasWindow && (
         <div
           className="paneResizeHandle"
@@ -2550,7 +2552,7 @@ function App() {
             {!shouldRenderCanvas && (
               <div className="controlOnlyNotice">
                 <strong>Broadcast Mode Active</strong>
-                <span>Preview rendering is paused. Use OBS Browser Source: http://127.0.0.1:5173/?canvasWindow=1</span>
+                <span>Preview rendering and sound are paused. Use OBS Browser Source: http://127.0.0.1:5173/?canvasWindow=1</span>
               </div>
             )}
             {shouldRenderCanvas && (
@@ -2742,7 +2744,7 @@ function App() {
               onChange={(event) => setBgmVolume(Number(event.target.value))} />
             <strong>{bgmVolume}%</strong>
           </label>
-          <audio ref={audioRef} controls muted={isLocalAudioMuted} onEnded={handleAudioEnded} onError={handleAudioError} />
+          <audio ref={audioRef} controls muted={audioMuted} onEnded={handleAudioEnded} onError={handleAudioError} />
         </div>
 
         <div className={`panel speechTopicsPanel${tabHidden('broadcast')}`}>
