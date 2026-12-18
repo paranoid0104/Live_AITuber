@@ -110,6 +110,7 @@ def apply_white_prior(frame_rgb: np.ndarray, alpha: np.ndarray, *,
         return out
 
     height, width = whiteness.shape
+    area_scale = height * width / 512**2  # しきい値は 512x512 での画素数。Image Restoration がオンなら 1024
     areas = stats[:, cv2.CC_STAT_AREA]
     left, top = stats[:, cv2.CC_STAT_LEFT], stats[:, cv2.CC_STAT_TOP]
     box_w, box_h = stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT]
@@ -117,7 +118,7 @@ def apply_white_prior(frame_rgb: np.ndarray, alpha: np.ndarray, *,
         (left > 0) & (top > 0)                       # 外周に繋がる白は通常の背景、
         & (left + box_w < width)                     # モデルの判定に任せる
         & (top + box_h < height)
-        & (areas >= 40) & (areas <= max_enclosed)
+        & (areas >= 40 * area_scale) & (areas <= max_enclosed * area_scale)
     )[0]
 
     for index in candidates:

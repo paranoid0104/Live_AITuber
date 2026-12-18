@@ -33,7 +33,7 @@ import type {
   SettingsTab, ChromaSettings, VisemeKey, } from './types'
 
 import {
-  starParticlesFps, speechFps, canvasWidth, canvasHeight, isPortraitCanvas, canvasBroadcastChannelName, portraitProcessSize, defaultTopColor,
+  starParticlesFps, speechFps, canvasWidth, canvasHeight, isPortraitCanvas, canvasBroadcastChannelName, portraitProcessSize, restoredPortraitSize, defaultTopColor,
   accentPurple, idleOverrideOptions,
   visemeOrder, mouthParamKeys, mouthParamLimits, minSettingsPaneWidth, maxSettingsPaneWidth,
   defaultThemeColors, defaultChromaSettings, defaultBgmVolume,
@@ -1202,10 +1202,11 @@ function App() {
         const packed = sourceWidth > sourceHeight
         const frameWidth = packed ? sourceHeight : sourceWidth
         const chromaActive = !serverAlphaBaked && (chromaEnabled || chromaWhiteOnly || packed)
-        const targetWidth = portraitProcessSize
+        // Image Restoration がオンの時は 1024 で届くので、512 に縮めずに処理する (描く大きさは同じ)。
+        const targetWidth = clampNumber(frameWidth, portraitProcessSize, restoredPortraitSize)
         const targetHeight = alignToBottom
-          ? Math.max(1, Math.round((sourceHeight / frameWidth) * portraitProcessSize))
-          : portraitProcessSize
+          ? Math.max(1, Math.round((sourceHeight / frameWidth) * targetWidth))
+          : targetWidth
         targetCanvas.width = targetWidth
         targetCanvas.height = targetHeight
         const targetContext = targetCanvas.getContext('2d', { willReadFrequently: chromaActive })
@@ -1343,8 +1344,8 @@ function App() {
       if (processedPortrait && portraitForFace) {
         // portraitScale scales the whole avatar (face + body together). At
         // scale 1 this is identical to the previous fixed-size rendering.
-        const portraitDrawWidth = (processedPortrait.width || portraitProcessSize) * portraitScale
-        const portraitDrawHeight = (processedPortrait.height || portraitProcessSize) * portraitScale
+        const portraitDrawWidth = portraitProcessSize * portraitScale
+        const portraitDrawHeight = portraitDrawWidth * (processedPortrait.height / processedPortrait.width)
         const drawX = Math.round((width - portraitDrawWidth) / 2 + portraitOffset.x)
         const drawY = Math.round(height * 0.75 - portraitDrawHeight + portraitOffset.y)
         // 左右反転: 顔の中心 (drawX + 幅/2) を軸に portraitContext だけ反転する。

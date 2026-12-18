@@ -208,12 +208,11 @@ class RealESRGANInferencer:
         return net
 
     @torch.no_grad()
-    def restore_tensor(self, image_tensor: torch.Tensor) -> torch.Tensor:
+    def restore_tensor(self, image_tensor: torch.Tensor, out_size: Optional[tuple] = None) -> torch.Tensor:
         """GPU 上で完結する復元 (face モード用)。入出力とも (1, 3, H, W) の 0-1 RGB。
 
-        restore_array と違い CPU 往復も cv2 の色順変換も挟まない。パイプラインは
-        scale=1 運用なので、x4 出力は avg_pool2d(4) で元の解像度に戻す
-        (x4 -> 1/4 は area 縮小と厳密に等価)。RTX 5070 実測で 99.6ms -> 約9ms。
+        restore_array と違い CPU 往復も cv2 の色順変換も挟まない。x4 出力を out_size (H, W) まで
+        area 縮小して返す (省略時は入力と同じ大きさ)。RTX 5070 実測で 99.6ms -> 約9ms。
         """
         if image_tensor.ndim != 4 or image_tensor.shape[1] != 3:
             raise ValueError(f"restore_tensor expects (1, 3, H, W), got {tuple(image_tensor.shape)}")
@@ -231,7 +230,7 @@ class RealESRGANInferencer:
             if self.device == "cuda":
                 x = x.half().contiguous(memory_format=torch.channels_last)
             out = net(x)
-        out = F.avg_pool2d(out.float(), 4)
+        out = F.interpolate(out.float(), size=out_size or (h, w), mode="area")
         return out.clamp_(0, 1).to(image_tensor.dtype)
 
     @staticmethod

@@ -41,6 +41,9 @@ KP_OFFSET_SCALE = 0.001
 
 
 class LivePortraitInferencer:
+    # Image Restoration がオンの時の出力の長辺。オフの時は元画像の大きさのまま。
+    RESTORED_SIZE = 1024
+
     def __init__(self,
                  model_dir: str = MODELS_DIR,
                  output_dir: str = OUTPUTS_DIR,
@@ -305,10 +308,7 @@ class LivePortraitInferencer:
 
                 # チャットボットの通常経路 (保存なし・復元なし・CUDA): stitching から GPU paste-back までを
                 # 1 関数 (_render_core) で行い、use_cuda_graph なら CUDA Graph で再生する。
-                need_out_img_path = enable_image_restoration and image_restoration_mode != "face"
-                need_crop_out = save_outputs or need_out_img_path
-                restore_face = enable_image_restoration and image_restoration_mode == "face"
-                if self.device == "cuda" and not need_crop_out and not restore_face:
+                if self.device == "cuda" and not save_outputs and not enable_image_restoration:
                     hwc, deformation, occlusion = self._render_gpu(psi, x_d_new)
                     # hybrid_alpha.py 用の dense flow。Graph では次の再生で上書きされる静的バッファ。
                     self.last_warp_meta = {"deformation": deformation, "occlusion": occlusion, "psi": psi}
@@ -326,6 +326,9 @@ class LivePortraitInferencer:
                     "psi": psi,
                 }
                 warp_out = warp_ret['out']
+                if enable_image_restoration and self.device == "cuda" and not save_outputs:
+                    # チャットボットの復元あり経路。拡大した絵を縮めずに RESTORED_SIZE で返す。
+                    return self._download(self._render_restored(psi, warp_out, image_restoration_mode), defer_download)
                 if enable_image_restoration and image_restoration_mode == "face":
                     # parse_output より前に GPU テンソルのまま復元する。CPU 往復と
                     # cv2 の色順変換が消えて 99.6ms -> 約9ms (RTX 5070 実測)。
@@ -367,21 +370,49 @@ class LivePortraitInferencer:
         except Exception as e:
             raise
 
-    def _paste_back_cache(self, psi, crop_h: int, crop_w: int, device):
+    def _restored_size(self, psi) -> tuple[int, int]:
+        """Image Restoration がオンの時の出力 (H, W)。長辺を RESTORED_SIZE に揃え、元から大きい絵は縮めない。"""
+        height, width = psi.src_rgb.shape[:2]
+        scale = max(1.0, self.RESTORED_SIZE / max(height, width))
+        return round(height * scale), round(width * scale)
+
+    def _render_restored(self, psi, warp_out: torch.Tensor, mode: str) -> torch.Tensor:
+        """復元した (H, W, 3) uint8 の GPU テンソルを _restored_size で返す。"""
+        size = self._restored_size(psi)
+        if mode == "face":
+            crop = self.resrgan_inferencer.restore_tensor(warp_out, (self.RESTORED_SIZE, self.RESTORED_SIZE))
+            return self._paste_back_tensor(crop, self._paste_back_cache(psi, *crop.shape[2:], crop.device, size))
+        full = self._paste_back_tensor(warp_out, self._paste_back_cache(psi, *warp_out.shape[2:], warp_out.device))
+        restored = self.resrgan_inferencer.restore_tensor(self._to_unit_nchw(full), size)
+        return (restored[0] * 255.0).round().to(torch.uint8).permute(1, 2, 0).contiguous()
+
+    @staticmethod
+    def _to_unit_nchw(hwc: torch.Tensor) -> torch.Tensor:
+        return hwc.permute(2, 0, 1).unsqueeze(0).float() / 255.0
+
+    def _paste_back_cache(self, psi, crop_h: int, crop_w: int, device, out_size: Optional[tuple] = None):
         """paste-back を GPU で行うための静的テンソルを psi に遅延キャッシュする。
+
+        out_size (H, W) が元画像より大きい時は、元画像の側も復元モデルで拡大して合成する
+        (単なる引き伸ばしだと、顔の周りだけぼけて境目が見える)。
 
         crop_trans_m と mask_ori はアバターが変わるまで不変なので、grid_sample 用の
         格子と合成用テンソルは 1 度だけ作れば足りる (アバター切替時は prepare_source が
         psi を作り直すので自然に無効化される)。
         """
         cache = getattr(psi, '_paste_back_gpu_cache', None)
-        if cache is not None and cache['crop'] == (crop_h, crop_w) and cache['grid'].device == device:
+        src_h, src_w = psi.src_rgb.shape[:2]
+        height, width = out_size or (src_h, src_w)
+        if (cache is not None and cache['crop'] == (crop_h, crop_w) and cache['grid'].device == device
+                and cache['grid'].shape[1:3] == (height, width)):
             return cache
 
-        height, width = psi.src_rgb.shape[:2]
         # grid_sample は「出力画素 -> 入力画素」の対応を正規化座標 [-1, 1] で要求する。
         # crop_trans_m は crop -> full なので、逆行列を作って画素座標系から変換する。
-        inv_m = cv2.invertAffineTransform(psi.crop_trans_m).astype(np.float64)
+        # crop_trans_m は 512x512 のクロップと元画像の対応なので、拡大した分を前後に掛ける
+        # (画素の中心は +0.5 の位置。等倍なら単位行列で、値は変わらない)。
+        inv_m = np.vstack([cv2.invertAffineTransform(psi.crop_trans_m).astype(np.float64), [0, 0, 1]])
+        inv_m = self._resize_matrix(crop_w / 512, crop_h / 512) @ inv_m @ self._resize_matrix(src_w / width, src_h / height)
         sx, sy = width - 1, height - 1
         theta = torch.tensor([[
             [inv_m[0, 0] * sx / (crop_w - 1),
@@ -393,14 +424,24 @@ class LivePortraitInferencer:
         ]], dtype=torch.float32, device=device)
         grid = F.affine_grid(theta, (1, 3, height, width), align_corners=True)
 
-        mask_t = torch.from_numpy(np.ascontiguousarray(psi.mask_ori, dtype=np.float32)).to(device)
+        mask_ori, src_rgb = psi.mask_ori, psi.src_rgb
+        if (height, width) != (src_h, src_w):
+            mask_ori = cv2.resize(mask_ori, (width, height), interpolation=cv2.INTER_LINEAR)
+            src_t = self._to_unit_nchw(torch.from_numpy(np.ascontiguousarray(src_rgb)).to(device))
+            src_rgb = self.resrgan_inferencer.restore_tensor(src_t, (height, width))[0].permute(1, 2, 0).cpu().numpy() * 255.0
+        mask_t = torch.from_numpy(np.ascontiguousarray(mask_ori, dtype=np.float32)).to(device)
         mask_t = mask_t.permute(2, 0, 1).unsqueeze(0) if mask_t.ndim == 3 else mask_t.view(1, 1, height, width)
-        inv_src = np.ascontiguousarray(((1 - psi.mask_ori) * psi.src_rgb).astype(np.float32))
+        inv_src = np.ascontiguousarray(((1 - mask_ori) * src_rgb).astype(np.float32))
         inv_src_t = torch.from_numpy(inv_src).to(device).permute(2, 0, 1).unsqueeze(0)
 
         cache = {'crop': (crop_h, crop_w), 'grid': grid, 'mask': mask_t, 'inv_src': inv_src_t}
         psi._paste_back_gpu_cache = cache
         return cache
+
+    @staticmethod
+    def _resize_matrix(scale_x: float, scale_y: float) -> np.ndarray:
+        """画像を scale 倍した時に、元の画素座標を新しい画素座標へ移す 3x3 行列。"""
+        return np.array([[scale_x, 0, (scale_x - 1) / 2], [0, scale_y, (scale_y - 1) / 2], [0, 0, 1]], dtype=np.float64)
 
     def _paste_back_gpu(self, psi, warp_out: torch.Tensor, defer_download: bool = False):
         """クロップ結果を元画像の座標へ戻してマスク合成するまでを GPU で行う。

@@ -244,6 +244,10 @@ def hybrid_mask(frame_rgb: np.ndarray, warp_meta: dict | None,
     src_alpha_crop64 = getattr(psi, "src_alpha_crop64", None)
     if src_alpha is None or src_alpha_crop64 is None:
         return None
+    if frame_rgb.shape[:2] != src_alpha.shape:  # Image Restoration で拡大したフレーム
+        height, width = frame_rgb.shape[:2]
+        small = cv2.resize(frame_rgb, src_alpha.shape[::-1], interpolation=cv2.INTER_AREA)
+        return cv2.resize(hybrid_mask(small, warp_meta, radius, key_band), (width, height), interpolation=cv2.INTER_LINEAR)
 
     if radius is None:
         radius = _default_radius()

@@ -50,6 +50,8 @@ export const canvasBroadcastChannelName = isPortraitCanvas
 // これで別ファイル (frontend-settings.portrait.json 等) に読み書きする。
 export const frontendStateProfileQuery = isPortraitCanvas ? '?profile=portrait' : ''
 export const portraitProcessSize = 512
+// Image Restoration がオンの時に届く顔の大きさ (face-react の RESTORED_SIZE)
+export const restoredPortraitSize = 1024
 
 // --- Colors ---
 export const defaultTopColor = '#ffb3d1'
