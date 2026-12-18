@@ -3218,11 +3218,7 @@ function App() {
             </button>
             <button type="button" className="secondary" onClick={speak} disabled={mode === 'lmstudio' || mode === 'tts'}>
               <Mic2 size={16} />
-              Speak
-            </button>
-            <button type="button" className="ghost" onClick={stopPlayback}>
-              <Play size={16} />
-              Idle
+              Speak Test
             </button>
           </div>
         </div>
