@@ -40,8 +40,10 @@ describe('normalizeFrontendSettings cardStyle', () => {
 describe('normalizeFrontendSettings autoIdleSpeech', () => {
   it('defaults to off and clamps the silence threshold', () => {
     expect(normalizeFrontendSettings({}).autoIdleSpeech).toEqual({ enabled: false, silenceSec: 45 })
-    expect(normalizeFrontendSettings({ autoIdleSpeech: { enabled: true, silenceSec: 999 } }).autoIdleSpeech)
-      .toEqual({ enabled: true, silenceSec: 300 })
+    expect(normalizeFrontendSettings({ autoIdleSpeech: { enabled: true, silenceSec: 3000 } }).autoIdleSpeech)
+      .toEqual({ enabled: true, silenceSec: 3000 })
+    expect(normalizeFrontendSettings({ autoIdleSpeech: { enabled: true, silenceSec: 9999 } }).autoIdleSpeech.silenceSec).toBe(3000)
+    expect(normalizeFrontendSettings({ autoIdleSpeech: { enabled: true, silenceSec: 3 } }).autoIdleSpeech.silenceSec).toBe(15)
     expect(normalizeFrontendSettings({ autoIdleSpeech: { enabled: 'yes', silenceSec: 'x' } as never }).autoIdleSpeech)
       .toEqual({ enabled: false, silenceSec: 45 })
   })

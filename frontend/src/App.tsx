@@ -33,7 +33,7 @@ import type {
   SettingsTab, ChromaSettings, VisemeKey, } from './types'
 
 import {
-  starParticlesFps, speechFps, canvasWidth, canvasHeight, isPortraitCanvas, canvasBroadcastChannelName, portraitProcessSize, restoredPortraitSize, defaultTopColor,
+  starParticlesFps, speechFps, canvasWidth, canvasHeight, isPortraitCanvas, canvasBroadcastChannelName, portraitProcessSize, restoredPortraitSize, idleSilenceMaxSec, idleSilenceMinSec, defaultTopColor,
   accentPurple, idleOverrideOptions,
   visemeOrder, mouthParamKeys, mouthParamLimits, minSettingsPaneWidth, maxSettingsPaneWidth,
   defaultThemeColors, defaultChromaSettings, defaultBgmVolume,
@@ -269,6 +269,7 @@ function App() {
   // 無音時の自動自発発話 (auto idle speech) の設定。localStorage に永続化。
   const [autoIdleSpeechEnabled, setAutoIdleSpeechEnabled] = useState(() => loadStoredAutoIdleSpeech().enabled)
   const [autoIdleSpeechSilenceSec, setAutoIdleSpeechSilenceSec] = useState(() => loadStoredAutoIdleSpeech().silenceSec)
+  const [silenceDraft, setSilenceDraft] = useState<string | null>(null) // 入力途中の文字。確定したら null
   // brain の現在の APT 感情モード。UI 表示用の state と、interval tick から同期的に読む ref の両方を持つ。
   // brain の LLM バックエンド。サーバー状態の単純ミラー。
   const [llmBackend, setLlmBackend] = useState<{ current: string; model?: string | null; available: string[] } | null>(null)
@@ -2754,15 +2755,18 @@ function App() {
                 無音しきい値(秒)
                 <input
                   type="number"
-                  min={15}
-                  max={300}
+                  min={idleSilenceMinSec}
+                  max={idleSilenceMaxSec}
                   step={5}
-                  value={autoIdleSpeechSilenceSec}
-                  onChange={(event) => {
-                    const next = Number(event.target.value)
-                    if (!Number.isFinite(next)) return
+                  value={silenceDraft ?? autoIdleSpeechSilenceSec}
+                  onChange={(event) => setSilenceDraft(event.target.value)}
+                  onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
+                  onBlur={() => {
+                    // 1 文字ごとに範囲へ直すと「1000」の途中の「1」が 15 になるので、入力し終えてから確定する。
+                    setSilenceDraft(null)
+                    if (!silenceDraft) return
                     autoIdleSpeechEditedAtRef.current = performance.now()
-                    setAutoIdleSpeechSilenceSec(clampNumber(next, 15, 300))
+                    setAutoIdleSpeechSilenceSec(clampNumber(Number(silenceDraft), idleSilenceMinSec, idleSilenceMaxSec))
                   }}
                   style={{ width: 64 }}
                 />

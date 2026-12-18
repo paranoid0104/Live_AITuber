@@ -8,6 +8,7 @@ import {
   defaultCardStyle, defaultSpeechCardLayout, defaultCommentCardLayout, defaultThemeColors, defaultTopColor, defaultVisemePresets,
   defaultBgmVolume, defaultVoiceVolume, maxSettingsPaneWidth,
   minSettingsPaneWidth, mouthParamKeys, mouthParamLimits, plutchikEmotions, settingsTabs, visemeOrder,
+  idleSilenceMaxSec, idleSilenceMinSec,
 } from '../constants'
 import type {
   AutoIdleSpeechSettings, ChromaSettings, CommentCardLayout, FrontendSettings, GazePointer, LiveChatLayout,
@@ -166,7 +167,7 @@ export function normalizeAutoIdleSpeech(value: Partial<AutoIdleSpeechSettings> |
   return {
     enabled: typeof value?.enabled === 'boolean' ? value.enabled : false,
     silenceSec: typeof value?.silenceSec === 'number' && Number.isFinite(value.silenceSec)
-      ? clampNumber(value.silenceSec, 15, 300)
+      ? clampNumber(value.silenceSec, idleSilenceMinSec, idleSilenceMaxSec)
       : 45,
   }
 }
