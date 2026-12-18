@@ -342,6 +342,7 @@ function App() {
   const [voiceVolume, setVoiceVolume] = useState(() => loadStoredVoiceVolume())
   const [bgmVolume, setBgmVolume] = useState(defaultBgmVolume)
   // Broadcast Mode 中の音は表示画面 (?canvasWindow=1) だけが出す。メイン画面は声も BGM も消す。
+  // 再生そのものは無音で続ける: 話し終わりを待たないと、次の返事や独り言が表示画面の声を途中で切る。
   const audioMuted = isLocalAudioMuted || !shouldRenderCanvas
   useBgm(bgmVolume, audioMuted)
   // playSession は useCallback (deps: publishCanvasSession, requestPortrait) のため、
@@ -961,9 +962,10 @@ function App() {
           loadImage(nextUrl)
         } else if (loaded && !playingRef.current && backendOnlineRef.current && portraitInFlightRef.current < 2) {
           const idleTime = (performance.now() - idleStartRef.current) / 1000
-          loadImage(appendServerMask(appendPointerGaze(
+          // 最新の requestPortrait を通す: 自分 (古いクロージャ) で続けると、Broadcast Mode にしても取得が止まらない。
+          requestPortraitRef.current?.(
             `/idle/normal/frame.${frameExtension(losslessFramesRef.current)}?t=${idleTime.toFixed(3)}&_=${performance.now()}`,
-          )))
+          )
         }
 
         // This frame's own display work. With 2 requests in flight, completions
@@ -1907,13 +1909,8 @@ function App() {
       ]
       setMessages(nextMessages)
       publishCanvasSession(session, nextMessages)
-      if (shouldRenderCanvas) {
-        playbackKindRef.current = 'monologue'
-        await playSession(session)
-      } else {
-        modeRef.current = 'idle'
-        setMode('idle')
-      }
+      playbackKindRef.current = 'monologue'
+      await playSession(session)
       return true
     } catch (err) {
       console.error('[idle_speech] speak failed:', err)
@@ -1922,7 +1919,7 @@ function App() {
       setMode('error')
       return false
     }
-  }, [idleOverrideMode, playSession, publishCanvasSession, shouldRenderCanvas])
+  }, [idleOverrideMode, playSession, publishCanvasSession])
   const autoIdleSpeechInFlightRef = useRef(false)
   const idleSpeechThresholdRef = useRef(autoIdleSpeechSilenceSec)
 
@@ -2106,19 +2103,14 @@ function App() {
       const nextMessages = [...userMessages, aiMessage]
       setMessages(nextMessages)
       publishCanvasSession(nextSession, nextMessages)
-      if (shouldRenderCanvas) {
-        playbackKindRef.current = 'chat'
-        await playSession(nextSession)
-      } else {
-        modeRef.current = 'idle'
-        setMode('idle')
-      }
+      playbackKindRef.current = 'chat'
+      await playSession(nextSession)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       modeRef.current = 'error'
       setMode('error')
     }
-  }, [idleOverrideMode, playSession, publishCanvasSession, publishPendingMessages, shouldRenderCanvas])
+  }, [idleOverrideMode, playSession, publishCanvasSession, publishPendingMessages])
 
   const speak = useCallback(async () => {
     const text = input.trim()
@@ -2141,16 +2133,12 @@ function App() {
       const nextMessages = [...messages, userMessage]
       setMessages(nextMessages)
       publishCanvasSession(nextSession, nextMessages)
-      if (shouldRenderCanvas) {
-        await playSession(nextSession)
-      } else {
-        setMode('idle')
-      }
+      await playSession(nextSession)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       setMode('error')
     }
-  }, [idleOverrideMode, input, messages, playSession, publishCanvasSession, shouldRenderCanvas])
+  }, [idleOverrideMode, input, messages, playSession, publishCanvasSession])
 
   const stopPlayback = useCallback(() => {
     if (audioRef.current) {
