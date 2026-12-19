@@ -192,5 +192,6 @@ Start-Part 'frontend' 'cmd.exe' '/c npm run dev -- --host 127.0.0.1' (Join-Path 
     { Test-Port 5173 }
 
 Write-Host ""
-Write-Host "All started. Open http://127.0.0.1:5173 (OBS browser source: same URL)."
+Write-Host "All started. Open http://127.0.0.1:5173"
+Write-Host "OBS browser source: http://127.0.0.1:5173/?canvasWindow=1"
 Write-Host "Logs: $logs   Stop with scripts\stop.bat"
