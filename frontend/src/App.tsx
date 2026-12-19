@@ -3225,7 +3225,7 @@ function App() {
 
         <div className={`panel messageToolsPanel${tabHidden('avatar')}`}>
           <label className="fieldRow debugTextField">
-            <span>Image Restoration</span>
+            <span>高画質化</span>
             <select
               value={imageRestorationMode}
               disabled={imageRestorationSaving}
