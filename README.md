@@ -1,4 +1,4 @@
-# open-aituber
+# Live_AITuber
 
 自分のキャラクター画像と人格設定から、しゃべって表情が動く AI 配信者 (AITuber) を動かすためのオープンソースキットです。
 キャラクターの画像 1 枚と `character.yaml` を用意すれば、YouTube ライブのコメントに答える配信キャラが動きます。
@@ -21,7 +21,7 @@
 chat-reader               YouTube のコメントを読む (任意)
 ```
 
-ローカル LLM のバックエンドはありません。返答には外部 LLM プロバイダーの API キーが必要です。
+返答には外部 LLM プロバイダーの API キーか、手元の PC で動かす LM Studio のどちらかが必要です。
 
 ## 動作環境
 
@@ -37,8 +37,8 @@ chat-reader               YouTube のコメントを読む (任意)
 ### 1. このリポジトリを取得して setup を実行
 
 ```bat
-git clone <このリポジトリの URL>
-cd <クローンしたフォルダ>
+git clone https://github.com/paranoid0104/Live_AITuber.git
+cd Live_AITuber
 scripts\setup.bat
 ```
 
