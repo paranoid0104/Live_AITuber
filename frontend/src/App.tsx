@@ -248,7 +248,7 @@ function App() {
   const [controlOnlyMode, setControlOnlyMode] = useState(
     () => loadStoredControlOnlyMode() || new URLSearchParams(window.location.search).get('controlOnly') === '1',
   )
-  // 通常タブがサーバ設定 (tmp/frontend-settings.json 等) を読み終えるまで PUT を止めるフラグ。
+  // 通常タブがサーバ設定 (characters/frontend-settings.json 等) を読み終えるまで PUT を止めるフラグ。
   // これが無いと、古い localStorage を持つタブを開いた瞬間にマウント時の保存 effect が
   // サーバ側の設定を古い値で上書きしてしまう (read-before-write。2026-07-11 実発生)。
   const [settingsSynced, setSettingsSynced] = useState(false)

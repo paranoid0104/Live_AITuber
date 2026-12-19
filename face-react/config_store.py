@@ -24,6 +24,17 @@ import time
 import unicodedata
 from pathlib import Path
 
+# Settings changed in the browser are saved here, next to the character's pictures.
+SETTINGS_DIR = Path(__file__).resolve().parent.parent / "characters"
+SETTINGS_DIR.mkdir(exist_ok=True)
+
+
+def settings_source(path: Path) -> Path:
+    """The file to read: the saved one, or the default shipped with face-react until something is saved."""
+    if path.parent == SETTINGS_DIR and not path.exists():
+        return Path(__file__).with_name(path.name)
+    return path
+
 
 # --- Viseme presets (mouth shapes) ------------------------------------------
 # The canonical mouth-shape parameter table, persisted to viseme_presets.json
@@ -54,7 +65,7 @@ LIPSYNC_PARAM_LIMITS = {
     # 顎の奥行きだけは大きく開ける表現で 20 だと足りない。
     "yp14_Z": (-20.0, 50.0),
 }
-VISEME_PRESETS_PATH = Path(__file__).with_name("viseme_presets.json")
+VISEME_PRESETS_PATH = SETTINGS_DIR / "viseme_presets.json"
 
 # Plutchik's 8 basic emotions, in the same canonical order as EMOTION_IDLE_PROFILES
 # (chatbot_api.py). Each may have its own viseme table in VISEME_PRESETS_BY_EMOTION;
@@ -96,10 +107,11 @@ def resolve_viseme_presets(emotion: str | None) -> dict[str, dict[str, float]]:
 
 
 def load_saved_viseme_presets() -> None:
-    if not VISEME_PRESETS_PATH.exists():
+    source = settings_source(VISEME_PRESETS_PATH)
+    if not source.exists():
         return
     try:
-        raw = json.loads(VISEME_PRESETS_PATH.read_text(encoding="utf-8"))
+        raw = json.loads(source.read_text(encoding="utf-8"))
         presets = raw.get("visemes", raw) if isinstance(raw, dict) else {}
         VISEME_PRESETS.update(normalize_viseme_presets(presets))
         emotion_presets = raw.get("emotions", {}) if isinstance(raw, dict) else {}
@@ -110,7 +122,7 @@ def load_saved_viseme_presets() -> None:
                 if isinstance(table, dict):
                     VISEME_PRESETS_BY_EMOTION[emotion] = normalize_viseme_presets(table, fallback=VISEME_PRESETS)
     except Exception as exc:
-        print(f"Failed to load viseme presets from {VISEME_PRESETS_PATH}: {exc}")
+        print(f"Failed to load viseme presets from {source}: {exc}")
 
 
 def save_viseme_presets(
@@ -134,7 +146,7 @@ load_saved_viseme_presets()
 TTS_READING_DICTIONARY_PATH = Path(
     os.environ.get(
         "TTS_READING_DICTIONARY_PATH",
-        str(Path(__file__).with_name("tts_reading_dictionary.json")),
+        str(SETTINGS_DIR / "tts_reading_dictionary.json"),
     )
 )
 _TTS_READING_DICTIONARY_CACHE: tuple[float | None, list[tuple[str, str]]] | None = None
@@ -153,7 +165,7 @@ TTS_READING_SUGGESTIONS_PATH = Path(
 TTS_READING_IGNORE_PATH = Path(
     os.environ.get(
         "TTS_READING_IGNORE_PATH",
-        str(Path(__file__).with_name("tts_reading_ignore.json")),
+        str(SETTINGS_DIR / "tts_reading_ignore.json"),
     )
 )
 _TTS_READING_IGNORE_CACHE: tuple[float | None, list[str]] | None = None
@@ -163,7 +175,7 @@ _TTS_READING_IGNORE_CACHE: tuple[float | None, list[str]] | None = None
 PROHIBITED_TERMS_DICTIONARY_PATH = Path(
     os.environ.get(
         "PROHIBITED_TERMS_DICTIONARY_PATH",
-        str(Path(__file__).with_name("prohibited_terms_dictionary.json")),
+        str(SETTINGS_DIR / "prohibited_terms_dictionary.json"),
     )
 )
 PROHIBITED_TERMS_REPLY = "それは禁則事項です♪"
@@ -198,7 +210,7 @@ def _read_reading_entries(path: Path) -> list[tuple[str, str]]:
 def load_tts_reading_dictionary() -> list[tuple[str, str]]:
     global _TTS_READING_DICTIONARY_CACHE
     try:
-        mtime = TTS_READING_DICTIONARY_PATH.stat().st_mtime
+        mtime = settings_source(TTS_READING_DICTIONARY_PATH).stat().st_mtime
     except FileNotFoundError:
         if _TTS_READING_DICTIONARY_CACHE is None or _TTS_READING_DICTIONARY_CACHE[0] is not None:
             _TTS_READING_DICTIONARY_CACHE = (None, [])
@@ -207,7 +219,7 @@ def load_tts_reading_dictionary() -> list[tuple[str, str]]:
     if _TTS_READING_DICTIONARY_CACHE and _TTS_READING_DICTIONARY_CACHE[0] == mtime:
         return _TTS_READING_DICTIONARY_CACHE[1]
 
-    entries = _read_reading_entries(TTS_READING_DICTIONARY_PATH)
+    entries = _read_reading_entries(settings_source(TTS_READING_DICTIONARY_PATH))
     _TTS_READING_DICTIONARY_CACHE = (mtime, entries)
     return entries
 
@@ -355,7 +367,7 @@ def normalize_prohibited_term(value: str) -> str:
 def load_prohibited_terms_dictionary() -> list[str]:
     global _PROHIBITED_TERMS_DICTIONARY_CACHE
     try:
-        mtime = PROHIBITED_TERMS_DICTIONARY_PATH.stat().st_mtime
+        mtime = settings_source(PROHIBITED_TERMS_DICTIONARY_PATH).stat().st_mtime
     except FileNotFoundError:
         if _PROHIBITED_TERMS_DICTIONARY_CACHE is None or _PROHIBITED_TERMS_DICTIONARY_CACHE[0] is not None:
             _PROHIBITED_TERMS_DICTIONARY_CACHE = (None, [])
@@ -364,7 +376,7 @@ def load_prohibited_terms_dictionary() -> list[str]:
     if _PROHIBITED_TERMS_DICTIONARY_CACHE and _PROHIBITED_TERMS_DICTIONARY_CACHE[0] == mtime:
         return _PROHIBITED_TERMS_DICTIONARY_CACHE[1]
 
-    dictionary_text = PROHIBITED_TERMS_DICTIONARY_PATH.read_text(encoding="utf-8-sig")
+    dictionary_text = settings_source(PROHIBITED_TERMS_DICTIONARY_PATH).read_text(encoding="utf-8-sig")
     try:
         raw_dictionary = json.loads(dictionary_text)
     except Exception:

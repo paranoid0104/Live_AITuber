@@ -14,6 +14,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -204,6 +205,24 @@ class ConfigStoreTests(unittest.TestCase):
         self.assertEqual(c.find_prohibited_term("これは禁止語を含む"), "禁止語")
         self.assertIsNone(c.find_prohibited_term("無害なテキスト"))
         self.assertIsNone(c.find_prohibited_term(""))
+
+
+class SettingsSourceTests(unittest.TestCase):
+    def test_shipped_default_is_read_until_something_is_saved(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(cs, "SETTINGS_DIR", Path(tmp)):
+            path = Path(tmp) / "prohibited_terms_dictionary.json"
+            shipped = Path(cs.__file__).with_name(path.name)
+            self.assertEqual(cs.settings_source(path), shipped)
+            with mock.patch.object(cs, "PROHIBITED_TERMS_DICTIONARY_PATH", path):
+                before = shipped.read_bytes()
+                cs._PROHIBITED_TERMS_DICTIONARY_CACHE = None
+                self.assertEqual(sorted(cs.load_prohibited_terms_dictionary()), sorted(json.loads(before)))
+                cs.save_prohibited_terms_dictionary(["テスト"])
+                self.assertEqual(cs.settings_source(path), path)
+                self.assertEqual(cs.load_prohibited_terms_dictionary(), ["テスト"])
+                self.assertEqual(shipped.read_bytes(), before)
+            cs._PROHIBITED_TERMS_DICTIONARY_CACHE = None
+            self.assertEqual(cs.settings_source(Path(tmp) / "sub" / "x.json").name, "x.json")
 
 
 if __name__ == "__main__":

@@ -12,17 +12,18 @@ const broadcastLatestCommentPath = path.join(broadcastOutputDir, 'latest_comment
 // Looped as background music by src/hooks/useBgm.ts when the file exists.
 const bgmPath = path.resolve(__dirname, '..', 'asset', 'BGM', 'bgm.mp3')
 
-// Settings written by the dev middleware live inside this directory (git-ignored).
-const runtimeStateDir = path.resolve(__dirname, 'tmp')
+// Settings changed in the browser are saved here, next to the character's pictures (git-ignored).
+const settingsDir = path.resolve(__dirname, '..', 'characters')
 // Landscape or portrait, shared by every tab: pages without ?orientation follow it.
-const canvasOrientationPath = path.join(runtimeStateDir, 'frontend-orientation.json')
-const currentSessionPath = path.join(runtimeStateDir, 'current-session.json')
+const canvasOrientationPath = path.join(settingsDir, 'frontend-orientation.json')
+// Not a setting: the conversation on screen, dropped at every start.
+const currentSessionPath = path.resolve(__dirname, 'tmp', 'current-session.json')
 
 type StateProfile = 'landscape' | 'portrait'
 const profileFromUrl = (url: string | undefined): StateProfile =>
   new URL(url ?? '/', 'http://127.0.0.1').searchParams.get('profile') === 'portrait' ? 'portrait' : 'landscape'
 const stateFilePath = (name: 'frontend-settings' | 'portrait-transform', profile: StateProfile) =>
-  path.join(runtimeStateDir, profile === 'portrait' ? `${name}.portrait.json` : `${name}.json`)
+  path.join(settingsDir, profile === 'portrait' ? `${name}.portrait.json` : `${name}.json`)
 
 type JsonObject = Record<string, unknown>
 const isPlainObject = (value: unknown): value is JsonObject =>
@@ -73,7 +74,7 @@ const readJsonFile = <T>(filePath: string, fallback: T): T => {
 }
 
 const writeJsonFile = (filePath: string, value: unknown) => {
-  mkdirSync(runtimeStateDir, { recursive: true })
+  mkdirSync(path.dirname(filePath), { recursive: true })
   writeFileSync(filePath, JSON.stringify(value, null, 2), 'utf8')
 }
 

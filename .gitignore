@@ -12,3 +12,7 @@ chat-reader/output/
 
 Style-Bert-VITS2/
 Irodori-TTS/
+# The user's own pictures and the settings saved from the browser.
+/characters/*.json
+/characters/face.*
+/characters/lip.*

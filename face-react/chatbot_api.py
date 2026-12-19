@@ -64,6 +64,7 @@ from config_store import (
     PLUTCHIK_EMOTIONS,
     PROHIBITED_TERMS_ACTION,
     PROHIBITED_TERMS_REPLY,
+    SETTINGS_DIR,
     VISEME_ORDER,
     VISEME_PRESETS,
     VISEME_PRESETS_BY_EMOTION,
@@ -81,6 +82,7 @@ from config_store import (
     save_prohibited_terms_dictionary,
     save_tts_reading_dictionary,
     save_viseme_presets,
+    settings_source,
     tts_reading_dictionary_payload,
 )
 from lipsync import (
@@ -158,7 +160,7 @@ POINTER_GAZE_LIMITS = {
     "rotate_yaw": (-16.0, 16.0),
     "rotate_pitch": (-10.0, 10.0),
 }
-IDLE_MOTION_SETTINGS_PATH = Path(__file__).with_name("idle_motion_settings.json")
+IDLE_MOTION_SETTINGS_PATH = SETTINGS_DIR / "idle_motion_settings.json"
 # NOTE (2026-07-12 face_idle_engine 移行):
 #   idle 動作は「サイン波直接合成」から face_idle_engine.FaceIdleEngine の
 #   5レイヤー合成に置き換えた。以下の rotate_*_amplitude/period/phase,
@@ -290,21 +292,22 @@ def apply_final_pose_clamp(params: dict) -> dict:
 
 def load_idle_motion_settings() -> dict[str, float]:
     global _IDLE_MOTION_SETTINGS_CACHE
-    mtime = IDLE_MOTION_SETTINGS_PATH.stat().st_mtime if IDLE_MOTION_SETTINGS_PATH.exists() else None
+    source = settings_source(IDLE_MOTION_SETTINGS_PATH)
+    mtime = source.stat().st_mtime if source.exists() else None
     if _IDLE_MOTION_SETTINGS_CACHE and _IDLE_MOTION_SETTINGS_CACHE[0] == mtime:
         return _IDLE_MOTION_SETTINGS_CACHE[1]
 
     settings = dict(DEFAULT_IDLE_MOTION_SETTINGS)
-    if IDLE_MOTION_SETTINGS_PATH.exists():
+    if source.exists():
         try:
-            raw = json.loads(IDLE_MOTION_SETTINGS_PATH.read_text(encoding="utf-8"))
+            raw = json.loads(source.read_text(encoding="utf-8"))
             if isinstance(raw, dict):
                 for key, default_value in DEFAULT_IDLE_MOTION_SETTINGS.items():
                     value = raw.get(key, default_value)
                     if isinstance(value, (int, float)):
                         settings[key] = float(value)
         except Exception as exc:
-            print(f"Failed to load idle motion settings from {IDLE_MOTION_SETTINGS_PATH}: {exc}")
+            print(f"Failed to load idle motion settings from {source}: {exc}")
     else:
         save_idle_motion_settings(settings)
         mtime = IDLE_MOTION_SETTINGS_PATH.stat().st_mtime if IDLE_MOTION_SETTINGS_PATH.exists() else None
@@ -544,21 +547,43 @@ AVATAR_UPLOAD_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
 AVATAR_UPLOAD_MAX_BYTES = 30 * 1024 * 1024
 # The last loaded face, reused at startup. It is tied to character.yaml's image (path and
 # modification time), so pointing `image` elsewhere, starting another character, or saving a
-# new picture over that file goes back to the yaml's face.
-AVATAR_CURRENT_PATH = AVATAR_UPLOAD_DIR / "current.json"
+# new picture over that file goes back to the yaml's face. characters/face.png (face.jpg) comes
+# before both at startup (startup_face_image).
+AVATAR_CURRENT_PATH = SETTINGS_DIR / "loaded_face.json"
 # BiRefNet on/off as last chosen in the settings page. Until a choice is saved, BIREFNET_ENABLED decides.
-BIREFNET_CHOICE_PATH = AVATAR_UPLOAD_DIR.parent / "birefnet.json"
+BIREFNET_CHOICE_PATH = SETTINGS_DIR / "birefnet.json"
 # "lip 画像を使う": while speaking, animate the image loaded with "Load Lip Image", or else
 # characters/lip.png (lip.jpg), instead of the face image.
-LIP_IMAGE_DIR = Path(__file__).resolve().parent.parent / "characters"
-LIP_IMAGE_CHOICE_PATH = AVATAR_UPLOAD_DIR.parent / "lip_image.json"
-LIP_CURRENT_PATH = AVATAR_UPLOAD_DIR / "current_lip.json"
+LIP_IMAGE_DIR = SETTINGS_DIR
+LIP_IMAGE_CHOICE_PATH = SETTINGS_DIR / "lip_image.json"
+LIP_CURRENT_PATH = SETTINGS_DIR / "loaded_lip.json"
+
+
+def _png_or_jpg(folder: Path, stem: str) -> Path:
+    png, jpg = folder / f"{stem}.png", folder / f"{stem}.jpg"
+    return jpg if jpg.is_file() and not png.is_file() else png
 
 
 def default_lip_image(folder: Path = LIP_IMAGE_DIR) -> Path:
     """characters/lip.png, or lip.jpg if there is no lip.png. The file may not exist."""
-    png, jpg = folder / "lip.png", folder / "lip.jpg"
-    return jpg if jpg.is_file() and not png.is_file() else png
+    return _png_or_jpg(folder, "lip")
+
+
+def startup_face_image(character_yaml: Path, folder: Path = SETTINGS_DIR) -> Path | None:
+    """characters/face.png (face.jpg), shown at every start instead of character.yaml's image.
+
+    Only for the character.yaml next to the characters folder: one started with -Character has its own picture.
+    """
+    face = _png_or_jpg(folder, "face")
+    return face if face.is_file() and Path(character_yaml).resolve().parent == folder.parent else None
+
+
+def lip_image_on_at_start(avatar_path: str, folder: Path = LIP_IMAGE_DIR, choice_path: Path | None = None) -> bool:
+    """The saved on/off. Until one is saved: on when characters has both the face shown and a lip image."""
+    choice = saved_birefnet_choice(choice_path or LIP_IMAGE_CHOICE_PATH)
+    if choice is None:
+        return Path(avatar_path).parent == folder and default_lip_image(folder).is_file()
+    return choice
 
 
 def find_lip_image(folder: Path = LIP_IMAGE_DIR, pointer: Path = LIP_CURRENT_PATH) -> Path | None:
@@ -1629,7 +1654,7 @@ class ChatbotPortraitServer:
         self.default_avatar_path = self.avatar_path
         # One portrait serves both idle and speech, unless "lip 画像を使う" is on (_preload_lip).
         self.lip_avatar_path = self.avatar_path
-        self.lip_image_enabled = saved_birefnet_choice(LIP_IMAGE_CHOICE_PATH) is True
+        self.lip_image_enabled = lip_image_on_at_start(self.avatar_path)
         self.crop_factor = crop_factor
         self.started_at = time.perf_counter()
         self.inferencer = LivePortraitInferencer(
@@ -2974,6 +2999,7 @@ def create_app(
     crop_factor: float = 2.0,
     use_tensorrt_hybrid: bool = False,
     tensorrt_engine_dir: str | None = None,
+    startup_face: Path | None = None,
 ) -> FastAPI:
     # Everything character-specific comes from the FaceCharacter (character.yaml):
     # the portrait, the reserved /name list, and the TTS model + emotion styles.
@@ -2984,14 +3010,14 @@ def create_app(
         use_tensorrt_hybrid=use_tensorrt_hybrid,
         tensorrt_engine_dir=tensorrt_engine_dir,
     )
-    saved_avatar = saved_avatar_for(character.image)
+    preferred_face = startup_face or saved_avatar_for(character.image)
     server = None
-    if saved_avatar:
+    if preferred_face:
         try:
-            server = ChatbotPortraitServer(avatar_path=saved_avatar, **server_options)
-            print(f"Using the face loaded last time: {saved_avatar}")
+            server = ChatbotPortraitServer(avatar_path=str(preferred_face), **server_options)
+            print(f"Using the face image {preferred_face}")
         except Exception as exc:
-            print(f"Could not use the face loaded last time ({saved_avatar}): {exc}. Using {character.image}")
+            print(f"Could not use the face image {preferred_face}: {exc}. Using {character.image}")
     if server is None:
         server = ChatbotPortraitServer(avatar_path=str(character.image), **server_options)
 
@@ -4003,8 +4029,12 @@ def main():
     if args.gpu_index is not None:
         os.environ["CUDA_VISIBLE_DEVICES"] = str(args.gpu_index)
 
+    # A lip image in the characters folder comes before the one loaded from the browser at every start.
+    if default_lip_image().is_file():
+        LIP_CURRENT_PATH.unlink(missing_ok=True)
     app = create_app(
         character,
+        startup_face=startup_face_image(Path(args.character)),
         crop_factor=args.crop_factor,
         use_tensorrt_hybrid=args.use_tensorrt_hybrid,
         tensorrt_engine_dir=args.tensorrt_engine_dir,

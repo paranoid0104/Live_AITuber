@@ -18,7 +18,10 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import chatbot_api  # noqa: E402
-from chatbot_api import ChatbotPortraitServer, default_lip_image, find_lip_image, remember_avatar  # noqa: E402
+from chatbot_api import (  # noqa: E402
+    ChatbotPortraitServer, default_lip_image, find_lip_image, lip_image_on_at_start, remember_avatar,
+    startup_face_image,
+)
 
 
 class FakeInferencer:
@@ -94,6 +97,22 @@ class LipImageTest(unittest.TestCase):
         self.assertEqual(self.find(), jpg)
         png = self.image("lip.png", "red", 64)
         self.assertEqual(self.find(), png)
+
+    def test_startup_uses_the_pictures_in_the_characters_folder(self):
+        chars = self.dir / "characters"
+        (chars / "mio").mkdir(parents=True)
+        root_yaml, own_yaml = self.dir / "character.yaml", chars / "mio" / "character.yaml"
+        choice = chars / "lip_image.json"
+        self.assertIsNone(startup_face_image(root_yaml, chars))
+        face = self.image("characters/face.jpg", "white", 64)
+        self.assertEqual(startup_face_image(root_yaml, chars), face)
+        self.assertIsNone(startup_face_image(own_yaml, chars))  # -Character のキャラは自分の顔
+        self.assertFalse(lip_image_on_at_start(str(face), chars, choice))
+        self.image("characters/lip.jpg", "red", 64)
+        self.assertTrue(lip_image_on_at_start(str(face), chars, choice))
+        self.assertFalse(lip_image_on_at_start(str(self.face), chars, choice))
+        choice.write_text('{"enabled": false}', encoding="utf-8")  # 自分でオフにしたらオフのまま
+        self.assertFalse(lip_image_on_at_start(str(face), chars, choice))
 
     def test_on_uses_lip_image_at_the_face_size_and_off_restores(self):
         lip = self.image("lip.png", "red", 32)

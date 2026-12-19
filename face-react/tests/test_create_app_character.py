@@ -62,6 +62,25 @@ class CreateAppCharacterTests(unittest.TestCase):
             c._CHARACTER_NAME, c._DEFAULT_RESERVED_VIEWER_NAMES = before[0], before[1]
             cs._EMOTION_TTS_STYLE = before[2]
 
+    def test_startup_face_comes_first_and_falls_back_to_the_yaml_image(self):
+        before = (c._CHARACTER_NAME, c._DEFAULT_RESERVED_VIEWER_NAMES, cs.load_emotion_tts_style_config())
+
+        class _NoFace(_FakeServer):
+            def __init__(self, avatar_path, **kwargs):
+                if avatar_path == "bad.jpg":
+                    raise RuntimeError("no face")
+                super().__init__(avatar_path=avatar_path, **kwargs)
+
+        try:
+            with mock.patch.object(c, "ChatbotPortraitServer", _NoFace), \
+                    mock.patch.object(c, "saved_avatar_for", lambda image: "loaded.png"):
+                for startup, used in ((Path("face.jpg"), "face.jpg"), (Path("bad.jpg"), "face.png"), (None, "loaded.png")):
+                    c.create_app(CHARACTER, startup_face=startup)
+                    self.assertEqual(_FakeServer.instances[-1].kwargs["avatar_path"], used)
+        finally:
+            c._CHARACTER_NAME, c._DEFAULT_RESERVED_VIEWER_NAMES = before[0], before[1]
+            cs._EMOTION_TTS_STYLE = before[2]
+
     def test_main_requires_character(self):
         with mock.patch.object(sys, "argv", ["chatbot_api.py"]):
             with self.assertRaises(SystemExit):
