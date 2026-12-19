@@ -175,6 +175,10 @@ if ($irodoriPy) {
 Start-Part 'face-react' $facePy ("chatbot_api.py --character " + (Q $Character) + " --port 7861 --gpu_index $Gpu --use_tensorrt_hybrid") $faceDir `
     { Test-Http 'http://127.0.0.1:7861/health' }
 
+# The frontend shows the newest comment and the pending conversation when it opens: drop the previous run's.
+foreach ($f in 'chat-reader\output\latest_comment.json', 'frontend\tmp\current-session.json') {
+    Remove-Item -LiteralPath (Join-Path $root $f) -Force -ErrorAction SilentlyContinue
+}
 if (-not $Video) { $Video = $envVars['YOUTUBE_CHANNEL'] }
 if ($Video) {
     if (-not (Test-Path -LiteralPath $readerPy)) { Fail "venv missing: $readerPy. Run scripts\setup.bat" }
